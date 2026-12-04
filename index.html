@@ -250,11 +250,14 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-bold text-navy-800">Step 2: 4-Corner Perspective Alignment</h2>
-            <p class="text-xs text-slate-500">Drag the 4 corner handles (TL, TR, BR, BL) to the corners of the sheet or fiducial markers.</p>
+            <p class="text-xs text-slate-500">Drag the 4 corner handles (TL, TR, BR, BL) to the exact outer edges of the white A4 sheet. A zoom loupe appears while dragging.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button onclick="rotateSourceImage90()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+              Rotate 90&deg;
+            </button>
             <button onclick="autoDetectCorners()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
-              Auto-Detect Corners
+              Auto-Detect Paper
             </button>
             <button onclick="resetFullFrameCorners()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
               Full Image
@@ -286,7 +289,10 @@
                 <span class="inline-block w-2.5 h-2.5 rounded-full border-2 border-dashed border-slate-500 bg-slate-200 ml-2 mr-1"></span>Ignored (&gt;Limit)
               </p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-toggle-show-grid" onclick="toggleShowGridOverlay()" class="px-3 py-1.5 rounded-xl border border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100 text-xs font-semibold transition">
+                Grid Circles: ON
+              </button>
               <button id="btn-toggle-edit-grid" onclick="toggleGridEditMode()" class="px-3 py-1.5 rounded-xl border border-navy-300 bg-navy-50 text-navy-700 hover:bg-navy-100 text-xs font-semibold transition">
                 Edit Grid Layout
               </button>
@@ -296,9 +302,23 @@
             </div>
           </div>
 
-          <!-- Edit Mode Tip Banner -->
-          <div id="grid-edit-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs text-amber-900">
-            <strong>Visual Calibration Mode:</strong> Drag inside any colored section box to move it, or drag its bottom-right handle to resize it so bubbles line up with your printed sheet. Click <strong>Save Calibration</strong> when done.
+          <!-- Edit Mode Tip Banner + Fine Nudge & Spacing Controls -->
+          <div id="grid-edit-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 space-y-2.5">
+            <div>
+              <strong>Visual Calibration Mode:</strong> Tap/click a section box to select it, drag inside to move, or drag its bottom-right handle to resize. Use the fine controls below if your printer scaled the page.
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-amber-200/80">
+              <span id="calib-selected-label" class="font-bold text-navy-800 mr-1">Selected: Section A</span>
+              <button onclick="nudgeSelectedBox(0, -0.004)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-bold" title="Move Up">&uarr;</button>
+              <button onclick="nudgeSelectedBox(0, 0.004)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-bold" title="Move Down">&darr;</button>
+              <button onclick="nudgeSelectedBox(-0.004, 0)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-bold" title="Move Left">&larr;</button>
+              <button onclick="nudgeSelectedBox(0.004, 0)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-bold" title="Move Right">&rarr;</button>
+              <span class="mx-1 text-amber-400">|</span>
+              <button onclick="adjustSelectedSpacing(-0.002)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-semibold">Bubbles &minus;</button>
+              <button onclick="adjustSelectedSpacing(0.002)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-semibold">Bubbles +</button>
+              <span class="mx-1 text-amber-400">|</span>
+              <button onclick="resetActiveTemplateBoxes()" class="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 font-semibold">Reset Defaults</button>
+            </div>
           </div>
 
           <!-- Sensitivity Sliders -->
@@ -706,31 +726,37 @@ if (window.pdfjsLib) {
    2. DEFAULT PRE-LOADED TEMPLATES (GROUP A, GROUP B, MOODLE OFFLINE QUIZ)
    ============================================================================ */
 const STORAGE_KEYS = {
-  TEMPLATES: 'markscan_omr_templates_v2',
+  TEMPLATES: 'markscan_omr_templates_v3',
+  LEGACY_TEMPLATES_V2: 'markscan_omr_templates_v2',
   GRADEBOOK: 'markscan_omr_gradebook_v1'
 };
 
 function getDefaultTemplates() {
+  // Exact A4 (210mm x 297mm) bubble-row geometry matching linux_exam_bubble_sheets.html
   const linuxSections = () => [
     {
       id: 'secA', name: 'Section A: MCQs (Q1–Q18)', startQ: 1, count: 18, maxAttempted: 15, cols: 3,
       options: ['A', 'B', 'C', 'D'], points: 0.25, penalty: 0, markType: 'bubble',
-      box: { x: 0.08, y: 0.22, w: 0.84, h: 0.23 }
+      labelRatio: 0.185, bubbleStep: 0.0348,
+      box: { x: 0.076, y: 0.241, w: 0.848, h: 0.172 }
     },
     {
       id: 'secB', name: 'Section B: True/False (Q19–Q26)', startQ: 19, count: 8, maxAttempted: 7, cols: 2,
       options: ['T', 'F'], points: 0.25, penalty: 0, markType: 'bubble',
-      box: { x: 0.08, y: 0.49, w: 0.84, h: 0.14 }
+      labelRatio: 0.157, bubbleStep: 0.0490,
+      box: { x: 0.076, y: 0.482, w: 0.848, h: 0.114 }
     },
     {
       id: 'secC', name: 'Section C: Matching (Q27–Q31)', startQ: 27, count: 5, maxAttempted: 5, cols: 2,
       options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], points: 0.25, penalty: 0, markType: 'bubble',
-      box: { x: 0.08, y: 0.67, w: 0.84, h: 0.11 }
+      labelRatio: 0.135, bubbleStep: 0.0348,
+      box: { x: 0.076, y: 0.666, w: 0.848, h: 0.086 }
     },
     {
       id: 'secD', name: 'Section D: Debugging (Q32–Q36)', startQ: 32, count: 5, maxAttempted: 4, cols: 2,
       options: ['A', 'B', 'C', 'D'], points: 0.50, penalty: 0, markType: 'bubble',
-      box: { x: 0.08, y: 0.82, w: 0.84, h: 0.11 }
+      labelRatio: 0.157, bubbleStep: 0.0348,
+      box: { x: 0.076, y: 0.821, w: 0.848, h: 0.086 }
     }
   ];
 
@@ -836,6 +862,8 @@ const state = {
   // Rectified Canvas & OMR
   rectifiedCanvas: document.createElement('canvas'),
   gridEditMode: false,
+  showGridOverlay: true,
+  selectedCalibIdx: 0,
   dragBoxInfo: null, // { type: 'section'|'idBox', idx, mode: 'move'|'resize', startX, startY, origBox }
   threshold: 34,
   contrast: 1.3,
@@ -855,7 +883,26 @@ state.rectifiedCanvas.height = RECT_H;
 function loadFromStorage() {
   try {
     const savedT = localStorage.getItem(STORAGE_KEYS.TEMPLATES);
-    state.templates = savedT ? JSON.parse(savedT) : getDefaultTemplates();
+    if (savedT) {
+      state.templates = JSON.parse(savedT);
+    } else {
+      // Upgrade smoothly from v2: load fresh printed-sheet geometry for defaults, keep custom user templates
+      const defaults = getDefaultTemplates();
+      const legacyRaw = localStorage.getItem(STORAGE_KEYS.LEGACY_TEMPLATES_V2);
+      if (legacyRaw) {
+        try {
+          const legacy = JSON.parse(legacyRaw);
+          const defaultIds = new Set(defaults.map(d => d.id));
+          const customOnes = Array.isArray(legacy) ? legacy.filter(t => !defaultIds.has(t.id)) : [];
+          state.templates = [...defaults, ...customOnes];
+        } catch {
+          state.templates = defaults;
+        }
+      } else {
+        state.templates = defaults;
+      }
+      persistTemplates();
+    }
     if (!Array.isArray(state.templates) || !state.templates.length) {
       state.templates = getDefaultTemplates();
     }
@@ -1515,46 +1562,281 @@ function resetFullFrameCorners() {
   drawCornerCanvas();
 }
 
+function rotateSourceImage90() {
+  if (!state.sourceImage) return;
+  const img = state.sourceImage;
+  const c = document.createElement('canvas');
+  c.width = img.height;
+  c.height = img.width;
+  const ctx = c.getContext('2d');
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(img, -img.width / 2, -img.height / 2);
+  const rotated = new Image();
+  rotated.onload = () => {
+    state.sourceImage = rotated;
+    autoDetectCorners(true);
+    drawCornerCanvas();
+    showToast('Rotated sheet 90° clockwise.', 'info');
+  };
+  rotated.src = c.toDataURL('image/jpeg', 0.94);
+}
+
 function autoDetectCorners(silent = false) {
   if (!state.sourceImage) return;
   const img = state.sourceImage;
-  const sw = 320, sh = Math.round(320 * (img.height / img.width));
+  const sw = 320, sh = Math.max(120, Math.round(320 * (img.height / img.width)));
   const c = document.createElement('canvas');
   c.width = sw; c.height = sh;
   const ctx = c.getContext('2d');
   ctx.drawImage(img, 0, 0, sw, sh);
   const data = ctx.getImageData(0, 0, sw, sh).data;
 
-  // Scan each corner quadrant (outer 25%) for dark fiducial marker centroid
-  const quads = [
-    { x0: 0.01, x1: 0.25, y0: 0.01, y1: 0.25, fallback: { x: 0.04, y: 0.04 } }, // TL
-    { x0: 0.75, x1: 0.99, y0: 0.01, y1: 0.25, fallback: { x: 0.96, y: 0.04 } }, // TR
-    { x0: 0.75, x1: 0.99, y0: 0.75, y1: 0.99, fallback: { x: 0.96, y: 0.96 } }, // BR
-    { x0: 0.01, x1: 0.25, y0: 0.75, y1: 0.99, fallback: { x: 0.04, y: 0.96 } }  // BL
-  ];
+  // Build grayscale buffer
+  const gray = new Uint8Array(sw * sh);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+    gray[i] = (0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]) | 0;
+  }
 
-  let foundCount = 0;
-  state.corners = quads.map(q => {
+  // PASS 1: Check for 4 dark corner fiducial markers (Demo Scan / Moodle sheets)
+  const quads = [
+    { x0: 0.01, x1: 0.22, y0: 0.01, y1: 0.22 }, // TL
+    { x0: 0.78, x1: 0.99, y0: 0.01, y1: 0.22 }, // TR
+    { x0: 0.78, x1: 0.99, y0: 0.78, y1: 0.99 }, // BR
+    { x0: 0.01, x1: 0.22, y0: 0.78, y1: 0.99 }  // BL
+  ];
+  let fidFound = 0;
+  const fidCorners = quads.map(q => {
     let sumX = 0, sumY = 0, cnt = 0;
     const xs = Math.floor(q.x0 * sw), xe = Math.floor(q.x1 * sw);
     const ys = Math.floor(q.y0 * sh), ye = Math.floor(q.y1 * sh);
     for (let y = ys; y < ye; y++) {
       for (let x = xs; x < xe; x++) {
-        const i = (y * sw + x) * 4;
-        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-        if (lum < 75) { sumX += x; sumY += y; cnt++; }
+        if (gray[y * sw + x] < 65) { sumX += x; sumY += y; cnt++; }
       }
     }
-    if (cnt >= 12 && cnt < (xe - xs) * (ye - ys) * 0.25) {
-      foundCount++;
+    // Fiducial squares are compact (not a huge dark desk background)
+    if (cnt >= 14 && cnt <= (xe - xs) * (ye - ys) * 0.08) {
+      fidFound++;
       return { x: (sumX / cnt) / sw, y: (sumY / cnt) / sh };
     }
-    return q.fallback;
+    return null;
   });
 
+  if (fidFound === 4) {
+    state.corners = fidCorners;
+    drawCornerCanvas();
+    if (!silent) showToast('Detected all 4 dark corner fiducial markers!', 'success');
+    return;
+  }
+
+  // PASS 2: White Paper Sheet Boundary Detection (for real printed sheets on a desk)
+  // Estimate paper brightness from the central 40% of the image
+  const centerVals = [];
+  for (let y = Math.floor(sh * 0.30); y < Math.floor(sh * 0.70); y += 2) {
+    for (let x = Math.floor(sw * 0.30); x < Math.floor(sw * 0.70); x += 2) {
+      centerVals.push(gray[y * sw + x]);
+    }
+  }
+  centerVals.sort((a, b) => a - b);
+  const paperLum = centerVals[Math.floor(centerVals.length * 0.78)] || 210;
+
+  // Estimate outer border brightness (desk background)
+  const borderVals = [];
+  for (let x = 0; x < sw; x += 2) {
+    borderVals.push(gray[x], gray[(sh - 1) * sw + x]);
+  }
+  for (let y = 0; y < sh; y += 2) {
+    borderVals.push(gray[y * sw], gray[y * sw + sw - 1]);
+  }
+  borderVals.sort((a, b) => a - b);
+  const bgLum = borderVals[Math.floor(borderVals.length * 0.45)] || 120;
+
+  // Only run paper-vs-desk segmentation if there is clear contrast between paper and desk
+  if (paperLum - bgLum >= 22) {
+    const thresh = bgLum + (paperLum - bgLum) * 0.52;
+    const mask = new Uint8Array(sw * sh);
+    for (let i = 0; i < mask.length; i++) mask[i] = gray[i] >= thresh ? 1 : 0;
+
+    // 3x3 majority smoothing to remove desk glare speckles
+    const clean = new Uint8Array(sw * sh);
+    for (let y = 1; y < sh - 1; y++) {
+      for (let x = 1; x < sw - 1; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) sum += mask[(y + dy) * sw + (x + dx)];
+        }
+        clean[y * sw + x] = sum >= 6 ? 1 : 0;
+      }
+    }
+
+    // Flood-fill from the center bright pixel so we ONLY keep the main sheet (ignoring bright desk objects)
+    const visited = new Uint8Array(sw * sh);
+    let seedX = sw >> 1, seedY = sh >> 1;
+    if (!clean[seedY * sw + seedX]) {
+      outer: for (let r = 2; r < Math.min(sw, sh) / 3; r += 3) {
+        for (let dy = -r; dy <= r; dy += 3) {
+          for (let dx = -r; dx <= r; dx += 3) {
+            const nx = (sw >> 1) + dx, ny = (sh >> 1) + dy;
+            if (clean[ny * sw + nx]) { seedX = nx; seedY = ny; break outer; }
+          }
+        }
+      }
+    }
+
+    const qx = new Int16Array(sw * sh);
+    const qy = new Int16Array(sw * sh);
+    let head = 0, tail = 0;
+    if (clean[seedY * sw + seedX]) {
+      visited[seedY * sw + seedX] = 1;
+      qx[tail] = seedX; qy[tail] = seedY; tail++;
+    }
+
+    let minSum = Infinity, maxSum = -Infinity, minDiff = Infinity, maxDiff = -Infinity;
+    let tl = null, tr = null, br = null, bl = null;
+
+    while (head < tail) {
+      const x = qx[head], y = qy[head];
+      head++;
+      const s = x + y, d = x - y;
+      if (s < minSum) { minSum = s; tl = { x: x / sw, y: y / sh }; }
+      if (s > maxSum) { maxSum = s; br = { x: x / sw, y: y / sh }; }
+      if (d > maxDiff) { maxDiff = d; tr = { x: x / sw, y: y / sh }; }
+      if (d < minDiff) { minDiff = d; bl = { x: x / sw, y: y / sh }; }
+
+      const nb = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+      for (let k = 0; k < 4; k++) {
+        const nx = nb[k][0], ny = nb[k][1];
+        if (nx > 0 && nx < sw - 1 && ny > 0 && ny < sh - 1) {
+          const idx = ny * sw + nx;
+          if (clean[idx] && !visited[idx]) {
+            visited[idx] = 1;
+            qx[tail] = nx; qy[tail] = ny; tail++;
+          }
+        }
+      }
+    }
+
+    const areaFrac = tail / (sw * sh);
+    if (tl && tr && br && bl && areaFrac >= 0.18 && areaFrac <= 0.96) {
+      state.corners = [tl, tr, br, bl];
+      drawCornerCanvas();
+      if (!silent) showToast('Auto-detected A4 paper edges! Drag handles to fine-tune.', 'success');
+      return;
+    }
+  }
+
+  // Fallback: clean inset frame
+  state.corners = [
+    { x: 0.04, y: 0.04 }, { x: 0.96, y: 0.04 },
+    { x: 0.96, y: 0.96 }, { x: 0.04, y: 0.96 }
+  ];
   drawCornerCanvas();
   if (!silent) {
-    showToast(foundCount === 4 ? 'Detected all 4 dark corner markers!' : 'Placed default corners — drag handles to refine.', 'info');
+    showToast('Low paper/desk contrast — drag the 4 handles to the exact paper corners.', 'warn');
+  }
+}
+
+function drawCornerCanvas() {
+  const canvas = document.getElementById('corner-canvas');
+  const img = state.sourceImage;
+  if (!img) return;
+  const maxW = 760;
+  const scale = Math.min(1, maxW / img.width);
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const pts = state.corners.map(c => ({ x: c.x * canvas.width, y: c.y * canvas.height }));
+
+  // Shaded outer mask
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Re-draw clean image inside quad
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+
+  // Quad outline
+  ctx.strokeStyle = '#10b981';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.stroke();
+
+  // 4 Corner Handles
+  const labels = ['TL', 'TR', 'BR', 'BL'];
+  pts.forEach((p, idx) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+    ctx.fillStyle = state.draggingCorner === idx ? '#f59e0b' : '#0F766E';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[idx], p.x, p.y);
+  });
+
+  // Precision 2.5x Magnifier Loupe while dragging a corner handle
+  if (state.draggingCorner !== -1) {
+    const dc = state.corners[state.draggingCorner];
+    const loupeR = Math.min(72, Math.max(48, canvas.width * 0.11));
+    const pad = 16;
+    // Place loupe in the opposite horizontal corner so user's finger never covers it
+    const lx = dc.x < 0.5 ? canvas.width - loupeR - pad : loupeR + pad;
+    const ly = dc.y < 0.5 ? canvas.height - loupeR - pad : loupeR + pad;
+    const zoom = 2.5;
+    const srcW = (loupeR * 2) / zoom / scale;
+    const srcH = (loupeR * 2) / zoom / scale;
+    const sx = dc.x * img.width - srcW / 2;
+    const sy = dc.y * img.height - srcH / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(lx - loupeR, ly - loupeR, loupeR * 2, loupeR * 2);
+    ctx.drawImage(img, sx, sy, srcW, srcH, lx - loupeR, ly - loupeR, loupeR * 2, loupeR * 2);
+    // Precision crosshair
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(lx - 14, ly); ctx.lineTo(lx + 14, ly);
+    ctx.moveTo(lx, ly - 14); ctx.lineTo(lx, ly + 14);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0F766E';
+    ctx.stroke();
   }
 }
 
@@ -1722,10 +2004,11 @@ function computeSectionBubbleCenters(sec, canvasW, canvasH) {
   const colW = bw / cols;
   const rowH = bh / rows;
   const opts = sec.options;
-  const labelMargin = Math.min(34, colW * 0.16);
-  const optAreaW = colW - labelMargin - 6;
-  const optStep = optAreaW / opts.length;
-  const r = Math.max(5, Math.min(optStep * 0.34, rowH * 0.34, 13));
+  const labelMargin = sec.labelRatio ? colW * sec.labelRatio : Math.min(34, colW * 0.16);
+  const optAreaW = colW - labelMargin - (sec.labelRatio ? 0 : 6);
+  const useCenteredStep = typeof sec.bubbleStep === 'number' && sec.bubbleStep > 0;
+  const optStep = useCenteredStep ? sec.bubbleStep * canvasW : (optAreaW / opts.length);
+  const r = Math.max(5, Math.min(optStep * 0.36, rowH * 0.34, 13));
 
   const result = [];
   for (let i = 0; i < sec.count; i++) {
@@ -1734,9 +2017,14 @@ function computeSectionBubbleCenters(sec, canvasW, canvasH) {
     const qNum = sec.startQ + i;
     const cellX = bx + c * colW;
     const cy = by + (row + 0.5) * rowH;
+    const groupCenterX = cellX + labelMargin + optAreaW / 2;
+    const startCenterX = useCenteredStep
+      ? groupCenterX - ((opts.length - 1) / 2) * optStep
+      : cellX + labelMargin + 0.5 * optStep;
+
     const bubbles = opts.map((opt, oi) => ({
       opt,
-      cx: cellX + labelMargin + (oi + 0.5) * optStep,
+      cx: startCenterX + oi * optStep,
       cy,
       r
     }));
@@ -1973,19 +2261,20 @@ function drawOMROverlayCanvas() {
   }
 
   // Draw Section overlays & Bubble classifications
-  tpl.sections.forEach(sec => {
+  tpl.sections.forEach((sec, secIdx) => {
     const bx = sec.box.x * RECT_W, by = sec.box.y * RECT_H;
     const bw = sec.box.w * RECT_W, bh = sec.box.h * RECT_H;
 
     if (state.gridEditMode) {
-      ctx.fillStyle = 'rgba(27, 54, 93, 0.08)';
+      const isSelected = secIdx === state.selectedCalibIdx;
+      ctx.fillStyle = isSelected ? 'rgba(245, 158, 11, 0.12)' : 'rgba(27, 54, 93, 0.07)';
       ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeStyle = '#1B365D';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = isSelected ? '#d97706' : '#1B365D';
+      ctx.lineWidth = isSelected ? 3 : 2;
       ctx.setLineDash([6, 4]);
       ctx.strokeRect(bx, by, bw, bh);
       ctx.setLineDash([]);
-      drawResizeHandle(ctx, bx + bw, by + bh, '#0F766E');
+      drawResizeHandle(ctx, bx + bw, by + bh, isSelected ? '#d97706' : '#0F766E');
     }
 
     const qObjs = computeSectionBubbleCenters(sec, RECT_W, RECT_H);
@@ -1999,11 +2288,19 @@ function drawOMROverlayCanvas() {
         const isKey = key.includes(bub.opt);
 
         if (state.gridEditMode) {
-          ctx.strokeStyle = 'rgba(15, 118, 110, 0.65)';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = secIdx === state.selectedCalibIdx ? 'rgba(217, 119, 6, 0.9)' : 'rgba(15, 118, 110, 0.65)';
+          ctx.lineWidth = 1.8;
           drawBubbleShape(ctx, bub.cx, bub.cy, bub.r, sec.markType);
           ctx.stroke();
           return;
+        }
+
+        // Subtle alignment guide ring on every bubble so user can visually verify sheet alignment
+        if (state.showGridOverlay && !isMarked) {
+          ctx.strokeStyle = 'rgba(6, 182, 212, 0.45)';
+          ctx.lineWidth = 1.1;
+          drawBubbleShape(ctx, bub.cx, bub.cy, bub.r, sec.markType);
+          ctx.stroke();
         }
 
         if (isMarked) {
@@ -2094,8 +2391,67 @@ function toggleGridEditMode() {
   btn.className = state.gridEditMode
     ? 'px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-bold transition'
     : 'px-3 py-1.5 rounded-xl border border-navy-300 bg-navy-50 text-navy-700 hover:bg-navy-100 text-xs font-semibold transition';
-  if (!state.gridEditMode) runOMRAnalysis();
-  else drawOMROverlayCanvas();
+  if (state.gridEditMode) {
+    updateCalibSelectedLabel();
+    drawOMROverlayCanvas();
+  } else {
+    runOMRAnalysis();
+  }
+}
+
+function toggleShowGridOverlay() {
+  state.showGridOverlay = !state.showGridOverlay;
+  const btn = document.getElementById('btn-toggle-show-grid');
+  btn.textContent = state.showGridOverlay ? 'Grid Circles: ON' : 'Grid Circles: OFF';
+  btn.className = state.showGridOverlay
+    ? 'px-3 py-1.5 rounded-xl border border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100 text-xs font-semibold transition'
+    : 'px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold transition';
+  drawOMROverlayCanvas();
+}
+
+function updateCalibSelectedLabel() {
+  const tpl = getActiveTemplate();
+  if (state.selectedCalibIdx >= tpl.sections.length) state.selectedCalibIdx = 0;
+  const sec = tpl.sections[state.selectedCalibIdx];
+  const el = document.getElementById('calib-selected-label');
+  if (el && sec) el.textContent = `Selected: ${sec.name.split(':')[0]}`;
+}
+
+function nudgeSelectedBox(dx, dy) {
+  const tpl = getActiveTemplate();
+  const sec = tpl.sections[state.selectedCalibIdx];
+  if (!sec) return;
+  sec.box.x = Math.max(0.01, Math.min(0.99 - sec.box.w, sec.box.x + dx));
+  sec.box.y = Math.max(0.01, Math.min(0.99 - sec.box.h, sec.box.y + dy));
+  drawOMROverlayCanvas();
+}
+
+function adjustSelectedSpacing(delta) {
+  const tpl = getActiveTemplate();
+  const sec = tpl.sections[state.selectedCalibIdx];
+  if (!sec) return;
+  const cur = typeof sec.bubbleStep === 'number' && sec.bubbleStep > 0 ? sec.bubbleStep : 0.035;
+  sec.bubbleStep = Math.max(0.018, Math.min(0.12, Number((cur + delta).toFixed(4))));
+  drawOMROverlayCanvas();
+}
+
+function resetActiveTemplateBoxes() {
+  const tpl = getActiveTemplate();
+  const def = getDefaultTemplates().find(d => d.id === tpl.id);
+  if (!def) {
+    showToast('No built-in default preset for custom templates.', 'warn');
+    return;
+  }
+  tpl.sections.forEach((sec, idx) => {
+    if (def.sections[idx]) {
+      sec.box = { ...def.sections[idx].box };
+      sec.labelRatio = def.sections[idx].labelRatio;
+      sec.bubbleStep = def.sections[idx].bubbleStep;
+    }
+  });
+  persistTemplates();
+  drawOMROverlayCanvas();
+  showToast('Reset section boxes to printed A4 sheet defaults.', 'success');
 }
 
 function saveGridCalibration() {
@@ -2393,12 +2749,16 @@ function setupCanvasInteractions() {
       const b = t.box;
       // Check bottom-right resize handle first
       if (Math.abs(nx - (b.x + b.w)) < 0.035 && Math.abs(ny - (b.y + b.h)) < 0.03) {
+        if (t.type === 'section') { state.selectedCalibIdx = t.idx; updateCalibSelectedLabel(); }
         state.dragBoxInfo = { ...t, mode: 'resize', startX: nx, startY: ny, orig: { ...b } };
+        drawOMROverlayCanvas();
         return;
       }
       // Check inside box for move
       if (nx >= b.x && nx <= b.x + b.w && ny >= b.y && ny <= b.y + b.h) {
+        if (t.type === 'section') { state.selectedCalibIdx = t.idx; updateCalibSelectedLabel(); }
         state.dragBoxInfo = { ...t, mode: 'move', startX: nx, startY: ny, orig: { ...b } };
+        drawOMROverlayCanvas();
         return;
       }
     }
