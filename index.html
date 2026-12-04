@@ -1,0 +1,2969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1B365D">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>MarkScan OMR — Flexible Bubble Sheet & Moodle Offline Quiz Grader</title>
+
+  <!-- Fonts & Tailwind CSS -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            navy: { 50: '#eef4fa', 100: '#d7e4f2', 600: '#274c82', 700: '#1B365D', 800: '#142947', 900: '#0d1b30' },
+            tealx: { 50: '#edf7f6', 100: '#d2eeeb', 600: '#0F766E', 700: '#0c5e58' }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- PDF.js for Multi-Page Scanned PDF Support -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    canvas.interactive-canvas { touch-action: none; user-select: none; -webkit-user-select: none; }
+    /* Custom thin scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    /* Range slider styling */
+    input[type="range"] { accent-color: #0F766E; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col pb-20 md:pb-0">
+
+  <!-- ==================== TOP NAVIGATION BAR (DESKTOP & MOBILE HEADER) ==================== -->
+  <header class="bg-navy-700 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-tealx-600 flex items-center justify-center shadow-inner shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2m10 0h2a1 1 0 011 1v2m0 10v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <h1 class="font-bold text-base sm:text-lg tracking-tight">MarkScan OMR</h1>
+          <p class="text-[11px] text-navy-100 hidden sm:block">Flexible Bubble Sheet &amp; Moodle Offline Quiz Grader</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden md:flex items-center gap-1 bg-navy-800/70 p-1 rounded-xl">
+        <button data-tab="scan" class="nav-tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-white text-navy-800 shadow-sm">
+          Scan &amp; Grade
+        </button>
+        <button data-tab="templates" class="nav-tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-colors text-navy-100 hover:bg-navy-600/60">
+          Templates &amp; Keys
+        </button>
+        <button data-tab="gradebook" class="nav-tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-colors text-navy-100 hover:bg-navy-600/60">
+          Gradebook
+        </button>
+        <button data-tab="analysis" class="nav-tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-colors text-navy-100 hover:bg-navy-600/60">
+          Item Analysis
+        </button>
+      </nav>
+
+      <!-- PWA Offline / Install Status -->
+      <div class="flex items-center gap-2">
+        <span id="pwa-status-badge" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-tealx-600/90 text-white">
+          <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+          <span class="hidden sm:inline">Offline Ready</span>
+          <span class="sm:hidden">PWA</span>
+        </span>
+        <button id="btn-install-pwa" class="hidden px-3 py-1.5 rounded-lg bg-white text-navy-800 text-xs font-semibold hover:bg-navy-50 transition shadow-sm">
+          Install App
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
+
+    <!-- ======================================================================== -->
+    <!-- VIEW 1: SCAN & GRADE                                                     -->
+    <!-- ======================================================================== -->
+    <section id="view-scan" class="app-view space-y-5">
+
+      <!-- Active Template Bar & Quick Demo Strip -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+          <label for="scan-template-select" class="text-xs font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">Active Template:</label>
+          <select id="scan-template-select" class="w-full sm:max-w-md rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-navy-800 focus:outline-none focus:ring-2 focus:ring-tealx-600">
+          </select>
+          <span id="scan-template-meta" class="text-xs text-slate-500"></span>
+        </div>
+
+        <!-- Built-in Demo Scan Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-slate-500 mr-1">Try Demo Scan:</span>
+          <button onclick="runDemoScan('linux_group_a')" class="px-3 py-1.5 rounded-xl bg-navy-50 text-navy-700 hover:bg-navy-100 border border-navy-200 text-xs font-semibold transition">
+            Group A
+          </button>
+          <button onclick="runDemoScan('linux_group_b')" class="px-3 py-1.5 rounded-xl bg-tealx-50 text-tealx-700 hover:bg-tealx-100 border border-tealx-200 text-xs font-semibold transition">
+            Group B
+          </button>
+          <button onclick="runDemoScan('moodle_offline_quiz')" class="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs font-semibold transition">
+            Moodle Quiz
+          </button>
+        </div>
+      </div>
+
+      <!-- Workflow Stepper -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-4">
+        <button id="step-pill-1" onclick="goToScanStep(1)" class="step-pill flex items-center gap-2 sm:gap-3 p-3 rounded-xl border-2 border-navy-700 bg-navy-50 text-navy-800 font-semibold text-xs sm:text-sm transition text-left">
+          <span class="w-6 h-6 rounded-full bg-navy-700 text-white flex items-center justify-center text-xs font-bold shrink-0">1</span>
+          <span class="truncate">Capture / Upload</span>
+        </button>
+        <button id="step-pill-2" onclick="goToScanStep(2)" class="step-pill flex items-center gap-2 sm:gap-3 p-3 rounded-xl border border-slate-200 bg-white text-slate-500 font-semibold text-xs sm:text-sm transition text-left">
+          <span class="w-6 h-6 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold shrink-0">2</span>
+          <span class="truncate">4-Corner Warp</span>
+        </button>
+        <button id="step-pill-3" onclick="goToScanStep(3)" class="step-pill flex items-center gap-2 sm:gap-3 p-3 rounded-xl border border-slate-200 bg-white text-slate-500 font-semibold text-xs sm:text-sm transition text-left">
+          <span class="w-6 h-6 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold shrink-0">3</span>
+          <span class="truncate">OMR &amp; Grade</span>
+        </button>
+      </div>
+
+      <!-- Batch Queue Banner (shown when multi-page PDF or multiple images uploaded) -->
+      <div id="batch-queue-bar" class="hidden bg-tealx-50 border border-tealx-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-sm text-tealx-800 font-semibold">
+          <svg class="w-5 h-5 text-tealx-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          <span id="batch-queue-label">Batch Queue: Sheet 1 of 1</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="prevBatchItem()" class="px-3 py-1.5 rounded-lg bg-white border border-tealx-300 text-tealx-800 text-xs font-semibold hover:bg-tealx-100">Prev</button>
+          <button onclick="nextBatchItem()" class="px-3 py-1.5 rounded-lg bg-tealx-600 text-white text-xs font-semibold hover:bg-tealx-700">Next Sheet</button>
+          <button onclick="clearBatchQueue()" class="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-red-600 text-xs font-medium">Clear</button>
+        </div>
+      </div>
+
+      <!-- STEP 1: CAPTURE OR UPLOAD -->
+      <div id="scan-step-1" class="scan-step bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Source Sub-Tabs -->
+        <div class="flex border-b border-slate-200 bg-slate-50">
+          <button id="src-tab-camera" onclick="switchSourceMode('camera')" class="flex-1 py-3 px-4 text-sm font-semibold text-navy-700 border-b-2 border-navy-700 bg-white flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            Live Camera (Phone / Laptop)
+          </button>
+          <button id="src-tab-upload" onclick="switchSourceMode('upload')" class="flex-1 py-3 px-4 text-sm font-semibold text-slate-500 hover:text-navy-700 flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            Upload Image / Multi-Page PDF
+          </button>
+        </div>
+
+        <!-- Camera Panel -->
+        <div id="source-panel-camera" class="p-4 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button id="btn-start-camera" onclick="startCamera()" class="px-4 py-2 rounded-xl bg-navy-700 text-white text-sm font-semibold hover:bg-navy-800 transition shadow-sm">
+                Start Live Camera
+              </button>
+              <label for="native-camera-input" class="px-4 py-2 rounded-xl bg-tealx-600 text-white text-sm font-semibold hover:bg-tealx-700 transition shadow-sm cursor-pointer inline-flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                Take Photo (Tablet / Phone)
+              </label>
+              <input id="native-camera-input" type="file" accept="image/*" capture="environment" class="hidden">
+              <button id="btn-stop-camera" onclick="stopCamera()" class="hidden px-3 py-2 rounded-xl bg-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-300 transition">
+                Stop
+              </button>
+              <select id="camera-device-select" onchange="startCamera(this.value)" class="hidden rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 max-w-[200px]">
+              </select>
+              <button id="btn-toggle-torch" onclick="toggleTorch()" class="hidden px-3 py-2 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 text-xs font-semibold hover:bg-amber-200 transition">
+                Flashlight: OFF
+              </button>
+            </div>
+            <p class="text-xs text-slate-500">Align all 4 sheet corners inside the green brackets.</p>
+          </div>
+
+          <!-- Camera Viewport -->
+          <div class="relative w-full max-w-xl mx-auto bg-slate-900 rounded-2xl overflow-hidden aspect-[3/4] sm:aspect-[4/3] flex items-center justify-center">
+            <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+
+            <!-- Translucent A4 Alignment Guide Overlay -->
+            <div id="camera-guide-overlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center p-5">
+              <div class="relative h-full aspect-[210/297] max-w-full border-2 border-dashed border-emerald-400/70 rounded-lg">
+                <!-- 4 Corner Brackets -->
+                <div class="absolute -top-1 -left-1 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl"></div>
+                <div class="absolute -top-1 -right-1 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr"></div>
+                <div class="absolute -bottom-1 -left-1 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl"></div>
+                <div class="absolute -bottom-1 -right-1 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br"></div>
+                <div class="absolute bottom-2 inset-x-0 text-center">
+                  <span class="bg-black/60 text-emerald-300 text-[11px] font-semibold px-2.5 py-1 rounded-full">A4 Sheet Alignment Frame</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Idle / Error Placeholder -->
+            <div id="camera-placeholder" class="text-center p-6 space-y-3">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-800 flex items-center justify-center text-slate-400">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              </div>
+              <p id="camera-status-msg" class="text-sm text-slate-300 max-w-xs mx-auto">Click <strong>Start Live Camera</strong> for the viewfinder, or tap <strong>Take Photo</strong> on a tablet/phone (works inside Google Sites).</p>
+              <div class="flex flex-wrap justify-center gap-2 pt-1">
+                <label for="native-camera-input" class="px-3.5 py-2 rounded-xl bg-tealx-600 hover:bg-tealx-700 text-white text-xs font-semibold cursor-pointer">Take Photo (Camera)</label>
+                <button onclick="switchSourceMode('upload')" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold">Upload File / PDF</button>
+                <button onclick="runDemoScan(state.activeTemplateId)" class="px-3.5 py-2 rounded-xl bg-navy-600 hover:bg-navy-500 text-white text-xs font-semibold">Run Demo Scan</button>
+              </div>
+            </div>
+
+            <!-- Capture Button Overlay -->
+            <button id="btn-capture-frame" onclick="captureCameraFrame()" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-full bg-tealx-600 hover:bg-tealx-700 text-white font-bold text-sm shadow-xl border-2 border-white flex items-center gap-2 transition active:scale-95">
+              <span class="w-3.5 h-3.5 rounded-full bg-white"></span>
+              Capture Sheet
+            </button>
+          </div>
+        </div>
+
+        <!-- File Upload / Batch PDF Panel -->
+        <div id="source-panel-upload" class="hidden p-4 sm:p-8">
+          <div id="drop-zone" class="border-2 border-dashed border-slate-300 hover:border-tealx-600 bg-slate-50 rounded-2xl p-8 sm:p-12 text-center transition cursor-pointer">
+            <input id="file-upload-input" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple class="hidden">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-navy-50 text-navy-700 flex items-center justify-center mb-4">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+            </div>
+            <h3 class="text-base font-bold text-navy-800">Drop Scanned Sheets or Multi-Page PDFs Here</h3>
+            <p class="text-sm text-slate-500 mt-1">Supports JPG, PNG, WebP, and multi-page PDF files (rendered automatically via PDF.js)</p>
+            <button type="button" onclick="document.getElementById('file-upload-input').click()" class="mt-4 px-5 py-2.5 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm transition">
+              Browse Files
+            </button>
+            <p id="pdf-loading-status" class="hidden mt-3 text-xs font-semibold text-tealx-700 animate-pulse"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: 4-CORNER PERSPECTIVE CORRECTION -->
+      <div id="scan-step-2" class="scan-step hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-navy-800">Step 2: 4-Corner Perspective Alignment</h2>
+            <p class="text-xs text-slate-500">Drag the 4 corner handles (TL, TR, BR, BL) to the corners of the sheet or fiducial markers.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="autoDetectCorners()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+              Auto-Detect Corners
+            </button>
+            <button onclick="resetFullFrameCorners()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+              Full Image
+            </button>
+            <button onclick="applyPerspectiveWarp()" class="px-4 py-2 rounded-xl bg-tealx-600 hover:bg-tealx-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+              Rectify &amp; Run OMR &rarr;
+            </button>
+          </div>
+        </div>
+
+        <div class="w-full flex justify-center bg-slate-900 rounded-2xl p-2 sm:p-4 overflow-hidden">
+          <canvas id="corner-canvas" class="interactive-canvas max-w-full max-h-[68vh] rounded-lg shadow-lg"></canvas>
+        </div>
+      </div>
+
+      <!-- STEP 3: RECTIFIED OMR DETECTION, VISUAL CALIBRATION & REVIEW -->
+      <div id="scan-step-3" class="scan-step hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- Left Column: Rectified Sheet Canvas + Controls -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-navy-800">Rectified A4 Sheet &amp; OMR Overlay</h2>
+              <p class="text-xs text-slate-500">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1"></span>Correct
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 ml-2 mr-1"></span>Wrong
+                <span class="inline-block w-2.5 h-2.5 rounded-full border-2 border-blue-600 ml-2 mr-1"></span>Expected
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 ml-2 mr-1"></span>Blank/Multi
+                <span class="inline-block w-2.5 h-2.5 rounded-full border-2 border-dashed border-slate-500 bg-slate-200 ml-2 mr-1"></span>Ignored (&gt;Limit)
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-toggle-edit-grid" onclick="toggleGridEditMode()" class="px-3 py-1.5 rounded-xl border border-navy-300 bg-navy-50 text-navy-700 hover:bg-navy-100 text-xs font-semibold transition">
+                Edit Grid Layout
+              </button>
+              <button id="btn-save-calibration" onclick="saveGridCalibration()" class="hidden px-3 py-1.5 rounded-xl bg-tealx-600 text-white hover:bg-tealx-700 text-xs font-semibold shadow-sm transition">
+                Save Calibration
+              </button>
+            </div>
+          </div>
+
+          <!-- Edit Mode Tip Banner -->
+          <div id="grid-edit-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs text-amber-900">
+            <strong>Visual Calibration Mode:</strong> Drag inside any colored section box to move it, or drag its bottom-right handle to resize it so bubbles line up with your printed sheet. Click <strong>Save Calibration</strong> when done.
+          </div>
+
+          <!-- Sensitivity Sliders -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div>
+              <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                <span>Mark Fill Threshold</span>
+                <span id="threshold-val-label" class="text-tealx-700">34%</span>
+              </div>
+              <input id="slider-threshold" type="range" min="8" max="65" value="34" oninput="onSensitivityChange()" class="w-full h-2 rounded-lg cursor-pointer">
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                <span>Contrast Boost</span>
+                <span id="contrast-val-label" class="text-tealx-700">1.3x</span>
+              </div>
+              <input id="slider-contrast" type="range" min="10" max="25" value="13" oninput="onSensitivityChange()" class="w-full h-2 rounded-lg cursor-pointer">
+            </div>
+          </div>
+
+          <!-- Rectified OMR Canvas -->
+          <div class="w-full flex justify-center bg-slate-100 rounded-xl p-2 border border-slate-200 overflow-hidden">
+            <canvas id="omr-canvas" class="interactive-canvas max-w-full max-h-[72vh] rounded shadow bg-white"></canvas>
+          </div>
+        </div>
+
+        <!-- Right Column: Grading Summary & 1-Tap Manual Correction -->
+        <div class="lg:col-span-5 space-y-4">
+          <!-- Student Info & Score Card -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-navy-800 uppercase tracking-wider">Student Result</h3>
+              <span id="review-group-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-navy-100 text-navy-800">Group A</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Student ID</label>
+                <input id="review-student-id" type="text" placeholder="e.g. 2026041" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-tealx-600">
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Student Name</label>
+                <input id="review-student-name" type="text" placeholder="e.g. Ali Hassan" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-tealx-600">
+              </div>
+            </div>
+
+            <!-- Score Summary Banner -->
+            <div class="bg-navy-700 text-white rounded-2xl p-4 flex items-center justify-between">
+              <div>
+                <p class="text-xs text-navy-100 font-medium">Total Score</p>
+                <p class="text-2xl font-extrabold tracking-tight"><span id="review-total-score">0.00</span> <span class="text-sm font-normal text-navy-100">/ <span id="review-max-score">10.00</span></span></p>
+              </div>
+              <div class="text-right">
+                <p class="text-xs text-navy-100 font-medium">Percentage</p>
+                <p id="review-percentage" class="text-2xl font-extrabold text-emerald-300">0%</p>
+              </div>
+            </div>
+
+            <!-- Over-Answered Warning Banner -->
+            <div id="review-overanswer-banner" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-900 space-y-1">
+              <div class="flex items-center gap-1.5 font-bold text-amber-800">
+                <svg class="w-4 h-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                <span>Over-Answered Section(s) Detected — First N Answered Counted</span>
+              </div>
+              <div id="review-overanswer-details" class="text-[11px] font-medium pl-5"></div>
+            </div>
+
+            <!-- Section Breakdown Table -->
+            <div id="review-section-scores" class="rounded-xl border border-slate-200 overflow-hidden text-xs"></div>
+
+            <!-- Optional Manual Section E Practical Score -->
+            <div id="review-manual-sec-box" class="bg-slate-50 rounded-xl p-3 border border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <p id="review-manual-label" class="text-xs font-bold text-slate-700">Section E: Practical (1 of 4)</p>
+                <p class="text-[11px] text-slate-500">Manual written score (step 0.25)</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input id="review-manual-score" type="number" min="0" max="1.25" step="0.25" value="0" oninput="recalcReviewScore()" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-bold text-center">
+                <span class="text-xs font-semibold text-slate-500">/ <span id="review-manual-max">1.25</span></span>
+              </div>
+            </div>
+
+            <!-- Save / Action Buttons -->
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button onclick="saveCurrentGrade()" class="flex-1 py-2.5 px-4 rounded-xl bg-tealx-600 hover:bg-tealx-700 text-white font-bold text-sm shadow-sm transition">
+                Save to Gradebook
+              </button>
+              <button onclick="goToScanStep(1)" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">
+                New Scan
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive 1-Tap Question Pills (Moodle-style Correction) -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-navy-800">Detected Answers (Tap to Override)</h3>
+              <span id="review-flag-count" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">0 flagged</span>
+            </div>
+
+            <!-- Inline Quick Editor for Selected Pill -->
+            <div id="pill-quick-editor" class="hidden bg-navy-50 border border-navy-200 rounded-xl p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span id="pill-edit-title" class="text-xs font-bold text-navy-800">Edit Q1</span>
+                <button onclick="closePillEditor()" class="text-xs text-slate-500 hover:text-slate-800 font-semibold">Close</button>
+              </div>
+              <div id="pill-edit-options" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <div id="review-question-pills" class="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-[340px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================== -->
+    <!-- VIEW 2: TEMPLATES & ANSWER KEYS                                          -->
+    <!-- ======================================================================== -->
+    <section id="view-templates" class="app-view hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-navy-800">Exam Templates &amp; Answer Keys</h2>
+          <p class="text-xs sm:text-sm text-slate-500">Manage Group A, Group B, Moodle Offline Quiz, or create custom bubble sheet layouts.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="createNewCustomTemplate()" class="px-4 py-2 rounded-xl bg-tealx-600 hover:bg-tealx-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+            + New Template
+          </button>
+          <button onclick="exportTemplatesJSON()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition">
+            Export JSON
+          </button>
+          <label class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition cursor-pointer">
+            Import JSON
+            <input type="file" accept="application/json" onchange="importTemplatesJSON(event)" class="hidden">
+          </label>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Template List Sidebar -->
+        <div id="template-list-container" class="lg:col-span-4 space-y-2.5"></div>
+
+        <!-- Template Editor Panel -->
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div>
+              <h3 id="tpl-editor-heading" class="text-base font-bold text-navy-800">Edit Template</h3>
+              <p id="tpl-total-max-readout" class="text-xs font-semibold text-tealx-700 mt-0.5">Total Exam Max: 10.00 pts</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="cloneActiveEditorTemplate()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Clone</button>
+              <button onclick="deleteEditorTemplate()" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>
+              <button onclick="saveEditorTemplate()" class="px-4 py-1.5 rounded-lg bg-navy-700 hover:bg-navy-800 text-white text-xs font-bold shadow-sm">Save Changes</button>
+            </div>
+          </div>
+
+          <!-- Metadata Form -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Template Name</label>
+              <input id="tpl-name" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Group Label</label>
+              <input id="tpl-group" type="text" placeholder="Group A" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Mark Style</label>
+              <select id="tpl-mark-style" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                <option value="bubble">Filled Bubble (Threshold ~34%)</option>
+                <option value="xbox">Moodle X-Cross Checkbox (Threshold ~16%)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Section E / Practical Max Score (0 = hide)</label>
+              <input id="tpl-manual-max" type="number" min="0" step="0.25" oninput="updateEditorTotalMaxReadout()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Moodle ID Formula (optional)</label>
+              <input id="tpl-id-formula" type="text" placeholder="a[7]=username" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+            </div>
+          </div>
+
+          <!-- Moodle Toggles -->
+          <div class="flex flex-wrap gap-5 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="tpl-multi-answer" type="checkbox" class="rounded text-tealx-600 w-4 h-4">
+              Allow Multi-Answer (All-or-Nothing)
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="tpl-has-id-grid" type="checkbox" class="rounded text-tealx-600 w-4 h-4">
+              Enable 7-Digit Student ID Bubble Grid
+            </label>
+          </div>
+
+          <!-- Sections List -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-bold text-navy-800">Sections &amp; Grid Structure</h4>
+              <button onclick="addSectionToEditor()" class="px-3 py-1 rounded-lg bg-tealx-50 text-tealx-700 border border-tealx-200 hover:bg-tealx-100 text-xs font-semibold">+ Add Section</button>
+            </div>
+            <div id="tpl-sections-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Interactive Answer Key Matrix -->
+          <div class="space-y-3 pt-2 border-t border-slate-200">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-bold text-navy-800">Interactive Answer Key Matrix</h4>
+              <span class="text-xs text-slate-500">Click bubbles to set correct answer(s)</span>
+            </div>
+            <div id="tpl-answer-key-matrix" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[380px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================== -->
+    <!-- VIEW 3: GRADEBOOK & EXPORTS                                              -->
+    <!-- ======================================================================== -->
+    <section id="view-gradebook" class="app-view hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-navy-800">Gradebook &amp; Exports</h2>
+          <p class="text-xs sm:text-sm text-slate-500">Review graded students and export to Excel/CSV or Moodle Offline Quiz format.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="exportGradebookCSV()" class="px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+            Export Excel / CSV
+          </button>
+          <button onclick="exportMoodleOfflineCSV()" class="px-4 py-2 rounded-xl bg-tealx-600 hover:bg-tealx-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+            Export Moodle Offline Quiz CSV
+          </button>
+          <button onclick="confirmClearGradebook()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-semibold transition">
+            Clear All
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Total Scanned</p>
+          <p id="kpi-total" class="text-2xl font-extrabold text-navy-800 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Class Average</p>
+          <p id="kpi-avg" class="text-2xl font-extrabold text-tealx-700 mt-1">0%</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Highest / Lowest</p>
+          <p id="kpi-minmax" class="text-2xl font-extrabold text-navy-800 mt-1">-- / --</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500">Pass Rate (&ge;50%)</p>
+          <p id="kpi-pass" class="text-2xl font-extrabold text-emerald-600 mt-1">0%</p>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold text-slate-500 uppercase">Filter:</span>
+        <select id="gb-filter-template" onchange="renderGradebook()" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-700">
+          <option value="all">All Templates / Groups</option>
+        </select>
+      </div>
+
+      <!-- Gradebook Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
+                <th class="py-3 px-4">Student ID</th>
+                <th class="py-3 px-4">Name</th>
+                <th class="py-3 px-4">Template / Group</th>
+                <th class="py-3 px-4 text-center">Sec A–D</th>
+                <th class="py-3 px-4 text-center">Sec E</th>
+                <th class="py-3 px-4 text-center">Total</th>
+                <th class="py-3 px-4 text-center">%</th>
+                <th class="py-3 px-4 text-center">Flags</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="gradebook-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================== -->
+    <!-- VIEW 4: ITEM ANALYSIS                                                    -->
+    <!-- ======================================================================== -->
+    <section id="view-analysis" class="app-view hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-navy-800">Question-by-Question Item Analysis</h2>
+          <p class="text-xs sm:text-sm text-slate-500">Identify the hardest questions and spot common misconceptions per exam group.</p>
+        </div>
+        <select id="analysis-template-select" onchange="renderItemAnalysis()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-navy-800">
+        </select>
+      </div>
+
+      <div id="analysis-content" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6"></div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR ==================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 shadow-lg z-30 grid grid-cols-4 h-16">
+    <button data-tab="scan" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-navy-700 font-bold text-[11px]">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+      <span>Scan</span>
+    </button>
+    <button data-tab="templates" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-[11px]">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+      <span>Templates</span>
+    </button>
+    <button data-tab="gradebook" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-[11px]">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+      <span>Gradebook</span>
+    </button>
+    <button data-tab="analysis" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-[11px]">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+      <span>Analysis</span>
+    </button>
+  </nav>
+
+  <!-- ==================== CUSTOM TOAST & CONFIRM MODAL (NO alert/confirm) ==================== -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 space-y-2 max-w-xs w-full pointer-events-none"></div>
+
+  <div id="modal-backdrop" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <h3 id="modal-title" class="text-base font-bold text-navy-800">Confirm Action</h3>
+      <p id="modal-message" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="modal-cancel-btn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Cancel</button>
+        <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ============================================================================
+   1. PWA MANIFEST & SERVICE WORKER REGISTRATION (GRACEFUL SANDBOX FALLBACK)
+   ============================================================================ */
+(function initPWA() {
+  try {
+    const manifestObj = {
+      name: "MarkScan OMR — Bubble Sheet & Moodle Grader",
+      short_name: "MarkScan OMR",
+      start_url: ".",
+      display: "standalone",
+      background_color: "#F8FAFC",
+      theme_color: "#1B365D",
+      icons: [{
+        src: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#1B365D"/><circle cx="96" cy="96" r="52" fill="#0F766E"/><path d="M72 96l16 16 32-34" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+        sizes: "192x192",
+        type: "image/svg+xml"
+      }]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = URL.createObjectURL(manifestBlob);
+    document.head.appendChild(link);
+  } catch (e) { /* ignore in restricted contexts */ }
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    try {
+      const swCode = `
+        const CACHE = 'markscan-omr-v1';
+        self.addEventListener('install', e => self.skipWaiting());
+        self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+        self.addEventListener('fetch', e => {
+          e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: 'application/javascript' });
+      navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+    } catch (e) { /* graceful fallback */ }
+  }
+
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById('btn-install-pwa');
+    btn.classList.remove('hidden');
+    btn.onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      btn.classList.add('hidden');
+    };
+  });
+})();
+
+// Configure PDF.js worker if loaded
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+/* ============================================================================
+   2. DEFAULT PRE-LOADED TEMPLATES (GROUP A, GROUP B, MOODLE OFFLINE QUIZ)
+   ============================================================================ */
+const STORAGE_KEYS = {
+  TEMPLATES: 'markscan_omr_templates_v2',
+  GRADEBOOK: 'markscan_omr_gradebook_v1'
+};
+
+function getDefaultTemplates() {
+  const linuxSections = () => [
+    {
+      id: 'secA', name: 'Section A: MCQs (Q1–Q18)', startQ: 1, count: 18, maxAttempted: 15, cols: 3,
+      options: ['A', 'B', 'C', 'D'], points: 0.25, penalty: 0, markType: 'bubble',
+      box: { x: 0.08, y: 0.22, w: 0.84, h: 0.23 }
+    },
+    {
+      id: 'secB', name: 'Section B: True/False (Q19–Q26)', startQ: 19, count: 8, maxAttempted: 7, cols: 2,
+      options: ['T', 'F'], points: 0.25, penalty: 0, markType: 'bubble',
+      box: { x: 0.08, y: 0.49, w: 0.84, h: 0.14 }
+    },
+    {
+      id: 'secC', name: 'Section C: Matching (Q27–Q31)', startQ: 27, count: 5, maxAttempted: 5, cols: 2,
+      options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], points: 0.25, penalty: 0, markType: 'bubble',
+      box: { x: 0.08, y: 0.67, w: 0.84, h: 0.11 }
+    },
+    {
+      id: 'secD', name: 'Section D: Debugging (Q32–Q36)', startQ: 32, count: 5, maxAttempted: 4, cols: 2,
+      options: ['A', 'B', 'C', 'D'], points: 0.50, penalty: 0, markType: 'bubble',
+      box: { x: 0.08, y: 0.82, w: 0.84, h: 0.11 }
+    }
+  ];
+
+  return [
+    {
+      id: 'linux_group_a',
+      name: 'Linux OS & Shell Scripting — Group A (10 pts)',
+      group: 'Group A',
+      markStyle: 'bubble',
+      multiAnswer: false,
+      hasIdGrid: false,
+      idDigits: 7,
+      idFormula: '',
+      idBox: { x: 0.62, y: 0.08, w: 0.30, h: 0.22 },
+      manualSecLabel: 'Section E: Practical (1 of 4)',
+      manualSecMax: 1.25,
+      sections: linuxSections(),
+      answerKey: {
+        1:['B'], 2:['C'], 3:['A'], 4:['B'], 5:['C'], 6:['C'], 7:['C'], 8:['A'], 9:['B'],
+        10:['B'], 11:['B'], 12:['B'], 13:['B'], 14:['C'], 15:['B'], 16:['B'], 17:['A'], 18:['B'],
+        19:['T'], 20:['F'], 21:['F'], 22:['T'], 23:['T'], 24:['F'], 25:['T'], 26:['F'],
+        27:['E'], 28:['C'], 29:['D'], 30:['A'], 31:['B'],
+        32:['B'], 33:['B'], 34:['B'], 35:['B'], 36:['A']
+      }
+    },
+    {
+      id: 'linux_group_b',
+      name: 'Linux OS & Shell Scripting — Group B (10 pts)',
+      group: 'Group B',
+      markStyle: 'bubble',
+      multiAnswer: false,
+      hasIdGrid: false,
+      idDigits: 7,
+      idFormula: '',
+      idBox: { x: 0.62, y: 0.08, w: 0.30, h: 0.22 },
+      manualSecLabel: 'Section E: Practical (1 of 4)',
+      manualSecMax: 1.25,
+      sections: linuxSections(),
+      answerKey: {
+        1:['B'], 2:['C'], 3:['B'], 4:['D'], 5:['B'], 6:['B'], 7:['B'], 8:['B'], 9:['A'],
+        10:['B'], 11:['B'], 12:['B'], 13:['B'], 14:['B'], 15:['A'], 16:['B'], 17:['B'], 18:['B'],
+        19:['T'], 20:['F'], 21:['T'], 22:['F'], 23:['T'], 24:['F'], 25:['T'], 26:['F'],
+        27:['D'], 28:['A'], 29:['C'], 30:['E'], 31:['B'],
+        32:['B'], 33:['B'], 34:['B'], 35:['B'], 36:['A']
+      }
+    },
+    {
+      id: 'moodle_offline_quiz',
+      name: 'Moodle Offline Quiz (mod_offlinequiz — 20 Qs)',
+      group: 'Group A',
+      markStyle: 'xbox',
+      multiAnswer: false,
+      hasIdGrid: true,
+      idDigits: 7,
+      idFormula: 'a[7]=username',
+      idBox: { x: 0.56, y: 0.11, w: 0.36, h: 0.25 },
+      manualSecLabel: '',
+      manualSecMax: 0,
+      sections: [
+        {
+          id: 'moodleMain', name: 'Moodle Questions (Q1–Q20)', startQ: 1, count: 20, maxAttempted: null, cols: 2,
+          options: ['A', 'B', 'C', 'D', 'E'], points: 1, penalty: 0, markType: 'xbox',
+          box: { x: 0.08, y: 0.42, w: 0.84, h: 0.48 }
+        }
+      ],
+      answerKey: {
+        1:['A'], 2:['C'], 3:['B'], 4:['D'], 5:['E'], 6:['B'], 7:['A'], 8:['C'], 9:['D'], 10:['B'],
+        11:['C'], 12:['E'], 13:['A'], 14:['B'], 15:['D'], 16:['A'], 17:['C'], 18:['B'], 19:['E'], 20:['D']
+      }
+    }
+  ];
+}
+
+/* ============================================================================
+   3. APPLICATION STATE
+   ============================================================================ */
+const RECT_W = 800;
+const RECT_H = 1131; // Standard A4 ratio (210:297)
+
+const state = {
+  templates: [],
+  gradebook: [],
+  activeTemplateId: 'linux_group_a',
+  editorTemplateId: 'linux_group_a',
+  editorDraft: null,
+
+  // Camera & Batch Queue
+  cameraStream: null,
+  torchOn: false,
+  batchQueue: [], // Array of { name, img (HTMLImageElement) }
+  batchIndex: 0,
+
+  // Current Image & Perspective Corners (normalized 0..1 of sourceImage)
+  sourceImage: null,
+  corners: [
+    { x: 0.05, y: 0.05 }, // TL
+    { x: 0.95, y: 0.05 }, // TR
+    { x: 0.95, y: 0.95 }, // BR
+    { x: 0.05, y: 0.95 }  // BL
+  ],
+  draggingCorner: -1,
+
+  // Rectified Canvas & OMR
+  rectifiedCanvas: document.createElement('canvas'),
+  gridEditMode: false,
+  dragBoxInfo: null, // { type: 'section'|'idBox', idx, mode: 'move'|'resize', startX, startY, origBox }
+  threshold: 34,
+  contrast: 1.3,
+
+  // Current Scan Results
+  detectedAnswers: {}, // { qNum: { marks: ['A'], status: 'ok'|'blank'|'multi', ratios: [...] } }
+  manualOverrides: {}, // { qNum: ['B'] }
+  editingPillQ: null
+};
+
+state.rectifiedCanvas.width = RECT_W;
+state.rectifiedCanvas.height = RECT_H;
+
+/* ============================================================================
+   4. INITIALIZATION & STORAGE
+   ============================================================================ */
+function loadFromStorage() {
+  try {
+    const savedT = localStorage.getItem(STORAGE_KEYS.TEMPLATES);
+    state.templates = savedT ? JSON.parse(savedT) : getDefaultTemplates();
+    if (!Array.isArray(state.templates) || !state.templates.length) {
+      state.templates = getDefaultTemplates();
+    }
+  } catch {
+    state.templates = getDefaultTemplates();
+  }
+  try {
+    const savedG = localStorage.getItem(STORAGE_KEYS.GRADEBOOK);
+    state.gradebook = savedG ? JSON.parse(savedG) : [];
+  } catch {
+    state.gradebook = [];
+  }
+  state.activeTemplateId = state.templates[0].id;
+  state.editorTemplateId = state.templates[0].id;
+}
+
+function persistTemplates() {
+  localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(state.templates));
+}
+
+function persistGradebook() {
+  localStorage.setItem(STORAGE_KEYS.GRADEBOOK, JSON.stringify(state.gradebook));
+}
+
+function getActiveTemplate() {
+  return state.templates.find(t => t.id === state.activeTemplateId) || state.templates[0];
+}
+
+/* ============================================================================
+   5. UI UTILITIES (TOASTS, MODAL, NAVIGATION)
+   ============================================================================ */
+function showToast(msg, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const colors = {
+    info: 'bg-navy-800 text-white',
+    success: 'bg-tealx-600 text-white',
+    warn: 'bg-amber-600 text-white',
+    error: 'bg-rose-600 text-white'
+  };
+  const el = document.createElement('div');
+  el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 ${colors[type] || colors.info}`;
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(-6px)';
+    setTimeout(() => el.remove(), 300);
+  }, 3200);
+}
+
+function openConfirmModal(title, message, onConfirm) {
+  const bd = document.getElementById('modal-backdrop');
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-message').textContent = message;
+  bd.classList.remove('hidden');
+  const cancelBtn = document.getElementById('modal-cancel-btn');
+  const confirmBtn = document.getElementById('modal-confirm-btn');
+  const close = () => bd.classList.add('hidden');
+  cancelBtn.onclick = close;
+  confirmBtn.onclick = () => { close(); onConfirm(); };
+}
+
+function switchMainTab(tabName) {
+  document.querySelectorAll('.app-view').forEach(v => v.classList.add('hidden'));
+  document.getElementById(`view-${tabName}`).classList.remove('hidden');
+
+  // Desktop nav
+  document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+    const active = btn.dataset.tab === tabName;
+    btn.className = active
+      ? 'nav-tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-white text-navy-800 shadow-sm'
+      : 'nav-tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-colors text-navy-100 hover:bg-navy-600/60';
+  });
+  // Mobile nav
+  document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+    const active = btn.dataset.tab === tabName;
+    btn.className = active
+      ? 'mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-navy-700 font-bold text-[11px]'
+      : 'mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-[11px]';
+  });
+
+  if (tabName !== 'scan') stopCamera();
+  if (tabName === 'templates') renderTemplatesView();
+  if (tabName === 'gradebook') renderGradebook();
+  if (tabName === 'analysis') renderItemAnalysis();
+}
+
+function goToScanStep(step) {
+  if (step > 1 && !state.sourceImage) {
+    showToast('Capture a sheet, upload a file, or click a Demo Scan first.', 'warn');
+    return;
+  }
+  [1, 2, 3].forEach(n => {
+    document.getElementById(`scan-step-${n}`).classList.toggle('hidden', n !== step);
+    const pill = document.getElementById(`step-pill-${n}`);
+    const badge = pill.querySelector('span');
+    if (n === step) {
+      pill.className = 'step-pill flex items-center gap-2 sm:gap-3 p-3 rounded-xl border-2 border-navy-700 bg-navy-50 text-navy-800 font-semibold text-xs sm:text-sm transition text-left';
+      badge.className = 'w-6 h-6 rounded-full bg-navy-700 text-white flex items-center justify-center text-xs font-bold shrink-0';
+    } else if (n < step) {
+      pill.className = 'step-pill flex items-center gap-2 sm:gap-3 p-3 rounded-xl border border-tealx-300 bg-tealx-50 text-tealx-800 font-semibold text-xs sm:text-sm transition text-left';
+      badge.className = 'w-6 h-6 rounded-full bg-tealx-600 text-white flex items-center justify-center text-xs font-bold shrink-0';
+    } else {
+      pill.className = 'step-pill flex items-center gap-2 sm:gap-3 p-3 rounded-xl border border-slate-200 bg-white text-slate-500 font-semibold text-xs sm:text-sm transition text-left';
+      badge.className = 'w-6 h-6 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold shrink-0';
+    }
+  });
+  if (step !== 1) stopCamera();
+  if (step === 2) drawCornerCanvas();
+}
+
+function switchSourceMode(mode) {
+  const isCam = mode === 'camera';
+  document.getElementById('source-panel-camera').classList.toggle('hidden', !isCam);
+  document.getElementById('source-panel-upload').classList.toggle('hidden', isCam);
+  document.getElementById('src-tab-camera').className = isCam
+    ? 'flex-1 py-3 px-4 text-sm font-semibold text-navy-700 border-b-2 border-navy-700 bg-white flex items-center justify-center gap-2'
+    : 'flex-1 py-3 px-4 text-sm font-semibold text-slate-500 hover:text-navy-700 flex items-center justify-center gap-2';
+  document.getElementById('src-tab-upload').className = !isCam
+    ? 'flex-1 py-3 px-4 text-sm font-semibold text-navy-700 border-b-2 border-navy-700 bg-white flex items-center justify-center gap-2'
+    : 'flex-1 py-3 px-4 text-sm font-semibold text-slate-500 hover:text-navy-700 flex items-center justify-center gap-2';
+  if (!isCam) stopCamera();
+}
+
+function populateTemplateSelectors() {
+  const scanSel = document.getElementById('scan-template-select');
+  const gbSel = document.getElementById('gb-filter-template');
+  const anSel = document.getElementById('analysis-template-select');
+
+  scanSel.innerHTML = '';
+  anSel.innerHTML = '';
+  gbSel.innerHTML = '<option value="all">All Templates / Groups</option>';
+
+  state.templates.forEach(t => {
+    scanSel.add(new Option(t.name, t.id));
+    anSel.add(new Option(t.name, t.id));
+    gbSel.add(new Option(t.name, t.id));
+  });
+
+  scanSel.value = state.activeTemplateId;
+  updateActiveTemplateMeta();
+}
+
+function updateActiveTemplateMeta() {
+  const tpl = getActiveTemplate();
+  const countedQ = tpl.sections.reduce((acc, s) => acc + getSectionLimit(s), 0);
+  const objMax = tpl.sections.reduce((acc, s) => acc + getSectionLimit(s) * s.points, 0);
+  const totalMax = objMax + (tpl.manualSecMax || 0);
+  const styleLabel = tpl.markStyle === 'xbox' ? 'Moodle X-Box' : 'Filled Bubble';
+  document.getElementById('scan-template-meta').textContent = `${countedQ} counted Qs • Max ${totalMax.toFixed(2)} pts • ${styleLabel}`;
+
+  // Auto-preset sensitivity threshold based on mark style
+  const preset = tpl.markStyle === 'xbox' ? 16 : 34;
+  state.threshold = preset;
+  document.getElementById('slider-threshold').value = preset;
+  document.getElementById('threshold-val-label').textContent = `${preset}%`;
+
+  // If already in step 3, re-run OMR with new template
+  if (!document.getElementById('scan-step-3').classList.contains('hidden')) {
+    state.manualOverrides = {};
+    runOMRAnalysis();
+  }
+}
+
+/* ============================================================================
+   6. LIVE CAMERA CAPTURE (PHONE REAR, LAPTOP WEBCAM, SWITCHER, TORCH)
+   ============================================================================ */
+async function startCamera(deviceId = null) {
+  stopCamera();
+  const video = document.getElementById('camera-video');
+  const placeholder = document.getElementById('camera-placeholder');
+  const statusMsg = document.getElementById('camera-status-msg');
+  const inIframe = window.self !== window.top;
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    statusMsg.innerHTML = inIframe
+      ? '<span class="text-amber-300 font-semibold">Live viewfinder is blocked by embedded frames (such as Google Sites).</span><br>Tap <strong>Take Photo (Camera)</strong> below to snap a sheet with your tablet/phone camera!'
+      : '<span class="text-rose-400 font-semibold">Live camera API unavailable in this browser.</span> Tap <strong>Take Photo (Camera)</strong> or upload an image/PDF.';
+    return;
+  }
+
+  try {
+    const constraints = {
+      audio: false,
+      video: deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    };
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    state.cameraStream = stream;
+    video.srcObject = stream;
+    await video.play();
+
+    video.classList.remove('hidden');
+    placeholder.classList.add('hidden');
+    document.getElementById('camera-guide-overlay').classList.remove('hidden');
+    document.getElementById('btn-capture-frame').classList.remove('hidden');
+    document.getElementById('btn-stop-camera').classList.remove('hidden');
+    document.getElementById('btn-start-camera').classList.add('hidden');
+
+    // Populate camera switcher dropdown
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cams = devices.filter(d => d.kind === 'videoinput');
+    const sel = document.getElementById('camera-device-select');
+    if (cams.length > 1) {
+      sel.innerHTML = '';
+      const activeTrack = stream.getVideoTracks()[0];
+      const activeId = activeTrack.getSettings().deviceId;
+      cams.forEach((c, i) => {
+        const opt = new Option(c.label || `Camera ${i + 1}`, c.deviceId);
+        if (c.deviceId === activeId) opt.selected = true;
+        sel.add(opt);
+      });
+      sel.classList.remove('hidden');
+    }
+
+    // Check Torch capability
+    const track = stream.getVideoTracks()[0];
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    const torchBtn = document.getElementById('btn-toggle-torch');
+    if (caps.torch) {
+      torchBtn.classList.remove('hidden');
+      state.torchOn = false;
+      torchBtn.textContent = 'Flashlight: OFF';
+    } else {
+      torchBtn.classList.add('hidden');
+    }
+  } catch (err) {
+    statusMsg.innerHTML = inIframe
+      ? `<span class="text-amber-300 font-semibold">Google Sites / embedded iframe blocked the live viewfinder.</span><br>Tap <strong>Take Photo (Camera)</strong> below to use your tablet/phone camera directly, or host on GitHub Pages / Netlify for live viewfinder.`
+      : `<span class="text-amber-300 font-semibold">Camera permission denied or no camera found.</span><br>Tap <strong>Take Photo (Camera)</strong>, upload a file, or try <strong>Run Demo Scan</strong>.`;
+    showToast(inIframe ? 'Embedded frame blocked live video — use "Take Photo (Camera)"!' : 'Camera unavailable — use Take Photo or Upload.', 'warn');
+  }
+}
+
+function stopCamera() {
+  if (state.cameraStream) {
+    state.cameraStream.getTracks().forEach(t => t.stop());
+    state.cameraStream = null;
+  }
+  state.torchOn = false;
+  document.getElementById('camera-video').classList.add('hidden');
+  document.getElementById('camera-guide-overlay').classList.add('hidden');
+  document.getElementById('btn-capture-frame').classList.add('hidden');
+  document.getElementById('btn-stop-camera').classList.add('hidden');
+  document.getElementById('btn-toggle-torch').classList.add('hidden');
+  document.getElementById('btn-start-camera').classList.remove('hidden');
+  document.getElementById('camera-placeholder').classList.remove('hidden');
+}
+
+async function toggleTorch() {
+  if (!state.cameraStream) return;
+  const track = state.cameraStream.getVideoTracks()[0];
+  try {
+    state.torchOn = !state.torchOn;
+    await track.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+    document.getElementById('btn-toggle-torch').textContent = state.torchOn ? 'Flashlight: ON' : 'Flashlight: OFF';
+  } catch {
+    showToast('Flashlight control not supported on this device.', 'warn');
+  }
+}
+
+function captureCameraFrame() {
+  const video = document.getElementById('camera-video');
+  if (!video.videoWidth) return;
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth;
+  c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  const img = new Image();
+  img.onload = () => {
+    loadSourceImageForScanning(img, 'Camera Capture');
+  };
+  img.src = c.toDataURL('image/jpeg', 0.94);
+}
+
+/* ============================================================================
+   7. FILE UPLOAD & MULTI-PAGE PDF RENDERING (BATCH QUEUE)
+   ============================================================================ */
+async function handleUploadedFiles(fileList) {
+  const files = Array.from(fileList);
+  if (!files.length) return;
+  const statusEl = document.getElementById('pdf-loading-status');
+  statusEl.classList.remove('hidden');
+  statusEl.textContent = 'Processing files...';
+
+  const newItems = [];
+  for (const file of files) {
+    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      if (!window.pdfjsLib) {
+        showToast('PDF.js library failed to load. Please upload PNG/JPG images.', 'error');
+        continue;
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+        for (let p = 1; p <= pdf.numPages; p++) {
+          statusEl.textContent = `Rendering ${file.name} (Page ${p}/${pdf.numPages})...`;
+          const page = await pdf.getPage(p);
+          const viewport = page.getViewport({ scale: 2.0 });
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+          const img = await dataUrlToImage(canvas.toDataURL('image/jpeg', 0.92));
+          newItems.push({ name: `${file.name} — Page ${p}`, img });
+        }
+      } catch (e) {
+        showToast(`Could not parse PDF: ${file.name}`, 'error');
+      }
+    } else if (file.type.startsWith('image/')) {
+      const url = await readFileAsDataURL(file);
+      const img = await dataUrlToImage(url);
+      newItems.push({ name: file.name, img });
+    }
+  }
+
+  statusEl.classList.add('hidden');
+  if (!newItems.length) return;
+
+  state.batchQueue = newItems;
+  state.batchIndex = 0;
+  updateBatchQueueUI();
+  loadSourceImageForScanning(state.batchQueue[0].img, state.batchQueue[0].name);
+}
+
+function readFileAsDataURL(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function dataUrlToImage(url) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+function updateBatchQueueUI() {
+  const bar = document.getElementById('batch-queue-bar');
+  if (state.batchQueue.length > 1) {
+    bar.classList.remove('hidden');
+    document.getElementById('batch-queue-label').textContent =
+      `Batch Queue: Sheet ${state.batchIndex + 1} of ${state.batchQueue.length} (${state.batchQueue[state.batchIndex].name})`;
+  } else {
+    bar.classList.add('hidden');
+  }
+}
+
+function prevBatchItem() {
+  if (state.batchIndex > 0) {
+    state.batchIndex--;
+    updateBatchQueueUI();
+    loadSourceImageForScanning(state.batchQueue[state.batchIndex].img, state.batchQueue[state.batchIndex].name);
+  }
+}
+
+function nextBatchItem() {
+  if (state.batchIndex < state.batchQueue.length - 1) {
+    state.batchIndex++;
+    updateBatchQueueUI();
+    loadSourceImageForScanning(state.batchQueue[state.batchIndex].img, state.batchQueue[state.batchIndex].name);
+  } else {
+    showToast('Reached the end of the batch queue!', 'success');
+  }
+}
+
+function clearBatchQueue() {
+  state.batchQueue = [];
+  state.batchIndex = 0;
+  updateBatchQueueUI();
+}
+
+function loadSourceImageForScanning(img, label) {
+  state.sourceImage = img;
+  state.manualOverrides = {};
+  document.getElementById('review-student-id').value = '';
+  document.getElementById('review-student-name').value = '';
+  document.getElementById('review-manual-score').value = '0';
+  autoDetectCorners(true);
+  goToScanStep(2);
+  showToast(`Loaded "${label}". Verify 4 corners and click Rectify.`, 'info');
+}
+
+/* ============================================================================
+   8. SYNTHETIC DEMO SCAN GENERATOR (REALISTIC TILTED A4 PHOTO)
+   ============================================================================ */
+function runDemoScan(templateId) {
+  const tpl = state.templates.find(t => t.id === templateId) || getActiveTemplate();
+  state.activeTemplateId = tpl.id;
+  document.getElementById('scan-template-select').value = tpl.id;
+  updateActiveTemplateMeta();
+
+  // 1. Render a clean A4 sheet (800x1131) with exact template layout + corner fiducials
+  const sheet = document.createElement('canvas');
+  sheet.width = RECT_W;
+  sheet.height = RECT_H;
+  const ctx = sheet.getContext('2d');
+
+  // Paper background with subtle paper texture
+  ctx.fillStyle = '#fcfcfd';
+  ctx.fillRect(0, 0, RECT_W, RECT_H);
+
+  // 4 Dark Corner Fiducial Squares (at exact corners of the inner printable frame)
+  const fm = 18;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(6, 6, fm, fm);
+  ctx.fillRect(RECT_W - 6 - fm, 6, fm, fm);
+  ctx.fillRect(RECT_W - 6 - fm, RECT_H - 6 - fm, fm, fm);
+  ctx.fillRect(6, RECT_H - 6 - fm, fm, fm);
+
+  // Header Banner
+  ctx.fillStyle = tpl.id === 'linux_group_b' ? '#115e59' : (tpl.id === 'moodle_offline_quiz' ? '#334155' : '#1B365D');
+  ctx.fillRect(46, 26, RECT_W - 92, 54);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 20px Inter, sans-serif';
+  ctx.fillText(tpl.name, 62, 58);
+  ctx.font = 'bold 14px Inter, sans-serif';
+  ctx.fillText(tpl.group.toUpperCase(), RECT_W - 140, 58);
+
+  // Student Info Strip
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(46, 90, tpl.hasIdGrid ? 360 : RECT_W - 92, 52);
+  ctx.fillStyle = '#334155';
+  ctx.font = '13px Inter, sans-serif';
+  ctx.fillText('Student Name:  Demo Student (' + tpl.group + ')', 58, 112);
+  ctx.fillText('Student ID:    2026148', 58, 132);
+
+  // Optional Moodle 7-digit Student ID Grid
+  if (tpl.hasIdGrid) {
+    const b = tpl.idBox;
+    const bx = b.x * RECT_W, by = b.y * RECT_H, bw = b.w * RECT_W, bh = b.h * RECT_H;
+    ctx.strokeStyle = '#64748b';
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.fillText('STUDENT ID GRID (2026148)', bx + 4, by - 6);
+    const demoDigits = [2, 0, 2, 6, 1, 4, 8];
+    const colW = bw / tpl.idDigits;
+    const rowH = bh / 10;
+    for (let c = 0; c < tpl.idDigits; c++) {
+      for (let d = 0; d < 10; d++) {
+        const cx = bx + (c + 0.5) * colW;
+        const cy = by + (d + 0.5) * rowH;
+        const r = Math.min(colW, rowH) * 0.34;
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(d), cx, cy);
+        if (demoDigits[c] === d) {
+          drawDemoMark(ctx, cx, cy, r, 'xbox');
+        }
+      }
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  // Draw all sections and plant realistic student marks:
+  // Group A = Compliant student (15/18 in A, 7/8 in B, 5/5 in C, 4/5 in D)
+  // Group B = Over-answering student (17/15 in A + 8/7 in B) to showcase IGNORED_OVER_LIMIT & amber flags
+  tpl.sections.forEach(sec => {
+    const bx = sec.box.x * RECT_W, by = sec.box.y * RECT_H;
+    const bw = sec.box.w * RECT_W, bh = sec.box.h * RECT_H;
+
+    // Section title & border
+    ctx.fillStyle = '#1B365D';
+    ctx.font = 'bold 13px Inter, sans-serif';
+    ctx.fillText(sec.name, bx, by - 7);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(bx, by, bw, bh);
+
+    const cells = computeSectionBubbleCenters(sec, RECT_W, RECT_H);
+    cells.forEach((qObj, idxInSec) => {
+      const q = qObj.qNum;
+      // Draw Question Number
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Q${q}`, qObj.labelX, qObj.cy);
+
+      const keyArr = tpl.answerKey[q] || [sec.options[0]];
+      const correctOpt = keyArr[0];
+      const limit = getSectionLimit(sec);
+
+      // Determine simulated student mark
+      let marksToDraw = [correctOpt];
+
+      if (tpl.id === 'linux_group_a') {
+        // Compliant: answer exactly up to each section's limit (15, 7, 5, 4)
+        if (idxInSec >= limit) {
+          marksToDraw = []; // Intentionally left blank per exam rules
+        } else if (q === 3 || q === 28) {
+          const wrongIdx = (sec.options.indexOf(correctOpt) + 1) % sec.options.length;
+          marksToDraw = [sec.options[wrongIdx]];
+        }
+      } else if (tpl.id === 'linux_group_b') {
+        // Over-answering demo: 17/15 in Sec A, 8/7 in Sec B, 5/5 in Sec C, 4/5 in Sec D
+        if (sec.id === 'secA' && q === 18) marksToDraw = [];
+        else if (sec.id === 'secD' && q === 36) marksToDraw = [];
+        else if (q === 12 && sec.options.length >= 2) marksToDraw = [sec.options[0], sec.options[1]]; // Double-mark
+        else if (q === 3 || q === 34) {
+          const wrongIdx = (sec.options.indexOf(correctOpt) + 1) % sec.options.length;
+          marksToDraw = [sec.options[wrongIdx]];
+        }
+      } else {
+        // Moodle / Custom template demo
+        if (q === 5) marksToDraw = [];
+        else if (q === 12 && sec.options.length >= 2) marksToDraw = [sec.options[0], sec.options[1]];
+        else if (q === 3 || q === 17) {
+          const wrongIdx = (sec.options.indexOf(correctOpt) + 1) % sec.options.length;
+          marksToDraw = [sec.options[wrongIdx]];
+        }
+      }
+
+      qObj.bubbles.forEach(bub => {
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.4;
+        if (sec.markType === 'xbox') {
+          ctx.strokeRect(bub.cx - bub.r, bub.cy - bub.r, bub.r * 2, bub.r * 2);
+        } else {
+          ctx.beginPath();
+          ctx.arc(bub.cx, bub.cy, bub.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(bub.opt, bub.cx, bub.cy);
+
+        if (marksToDraw.includes(bub.opt)) {
+          drawDemoMark(ctx, bub.cx, bub.cy, bub.r, sec.markType);
+        }
+      });
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  });
+
+  // 2. Apply realistic perspective tilt & desk backdrop onto a 960x1240 photo canvas
+  const photoW = 960, photoH = 1240;
+  const photo = document.createElement('canvas');
+  photo.width = photoW;
+  photo.height = photoH;
+  const pCtx = photo.getContext('2d');
+
+  // Desk background
+  const deskGrad = pCtx.createLinearGradient(0, 0, photoW, photoH);
+  deskGrad.addColorStop(0, '#cbd5e1');
+  deskGrad.addColorStop(1, '#94a3b8');
+  pCtx.fillStyle = deskGrad;
+  pCtx.fillRect(0, 0, photoW, photoH);
+
+  // Target tilted quad in photo coordinates
+  const dstQuad = [
+    { x: 92, y: 68 },
+    { x: 882, y: 92 },
+    { x: 856, y: 1178 },
+    { x: 64, y: 1152 }
+  ];
+  const srcQuad = [
+    { x: 0, y: 0 }, { x: RECT_W, y: 0 },
+    { x: RECT_W, y: RECT_H }, { x: 0, y: RECT_H }
+  ];
+
+  // Inverse warp from photo -> sheet so the demo photo has genuine projective perspective
+  const H = computeHomography(dstQuad, srcQuad);
+  const srcData = ctx.getImageData(0, 0, RECT_W, RECT_H).data;
+  const outImg = pCtx.getImageData(0, 0, photoW, photoH);
+  const outData = outImg.data;
+
+  for (let y = 0; y < photoH; y++) {
+    for (let x = 0; x < photoW; x++) {
+      const denom = H[6] * x + H[7] * y + 1;
+      const sx = (H[0] * x + H[1] * y + H[2]) / denom;
+      const sy = (H[3] * x + H[4] * y + H[5]) / denom;
+      if (sx >= 0 && sx < RECT_W - 1 && sy >= 0 && sy < RECT_H - 1) {
+        const si = ((sy | 0) * RECT_W + (sx | 0)) * 4;
+        const di = (y * photoW + x) * 4;
+        // Add very subtle lighting gradient across the paper
+        const shade = 0.94 + 0.06 * (x / photoW);
+        outData[di] = Math.min(255, srcData[si] * shade);
+        outData[di + 1] = Math.min(255, srcData[si + 1] * shade);
+        outData[di + 2] = Math.min(255, srcData[si + 2] * shade);
+        outData[di + 3] = 255;
+      }
+    }
+  }
+  pCtx.putImageData(outImg, 0, 0);
+
+  const img = new Image();
+  img.onload = () => {
+    state.batchQueue = [];
+    updateBatchQueueUI();
+    state.sourceImage = img;
+    state.manualOverrides = {};
+    // Set corners near the exact tilted sheet edges (auto-detect will also find them)
+    state.corners = dstQuad.map(p => ({ x: p.x / photoW, y: p.y / photoH }));
+    document.getElementById('review-student-id').value = tpl.hasIdGrid ? '' : (tpl.id === 'linux_group_b' ? '2026205' : '2026148');
+    document.getElementById('review-student-name').value = tpl.id === 'linux_group_b'
+      ? 'Demo Student (Over-Answered)'
+      : `Demo Student (${tpl.group})`;
+    document.getElementById('review-manual-score').value = tpl.manualSecMax
+      ? (tpl.id === 'linux_group_b' ? '1.25' : '1.00')
+      : '0';
+    goToScanStep(2);
+    showToast(`Generated tilted Demo Scan for ${tpl.group}. Click "Rectify & Run OMR"!`, 'success');
+  };
+  img.src = photo.toDataURL('image/jpeg', 0.92);
+}
+
+function drawDemoMark(ctx, cx, cy, r, markType) {
+  ctx.save();
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#0f172a';
+  if (markType === 'xbox') {
+    // Draw realistic hand-drawn X cross inside checkbox
+    ctx.lineWidth = Math.max(2.2, r * 0.28);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.72, cy - r * 0.72);
+    ctx.lineTo(cx + r * 0.72, cy + r * 0.72);
+    ctx.moveTo(cx + r * 0.72, cy - r * 0.72);
+    ctx.lineTo(cx - r * 0.72, cy + r * 0.72);
+    ctx.stroke();
+  } else {
+    // Draw realistic dark filled bubble
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ============================================================================
+   9. 4-CORNER AUTO-DETECTION & INTERACTIVE PERSPECTIVE WARP (HOMOGRAPHY)
+   ============================================================================ */
+function resetFullFrameCorners() {
+  state.corners = [
+    { x: 0.02, y: 0.02 }, { x: 0.98, y: 0.02 },
+    { x: 0.98, y: 0.98 }, { x: 0.02, y: 0.98 }
+  ];
+  drawCornerCanvas();
+}
+
+function autoDetectCorners(silent = false) {
+  if (!state.sourceImage) return;
+  const img = state.sourceImage;
+  const sw = 320, sh = Math.round(320 * (img.height / img.width));
+  const c = document.createElement('canvas');
+  c.width = sw; c.height = sh;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+
+  // Scan each corner quadrant (outer 25%) for dark fiducial marker centroid
+  const quads = [
+    { x0: 0.01, x1: 0.25, y0: 0.01, y1: 0.25, fallback: { x: 0.04, y: 0.04 } }, // TL
+    { x0: 0.75, x1: 0.99, y0: 0.01, y1: 0.25, fallback: { x: 0.96, y: 0.04 } }, // TR
+    { x0: 0.75, x1: 0.99, y0: 0.75, y1: 0.99, fallback: { x: 0.96, y: 0.96 } }, // BR
+    { x0: 0.01, x1: 0.25, y0: 0.75, y1: 0.99, fallback: { x: 0.04, y: 0.96 } }  // BL
+  ];
+
+  let foundCount = 0;
+  state.corners = quads.map(q => {
+    let sumX = 0, sumY = 0, cnt = 0;
+    const xs = Math.floor(q.x0 * sw), xe = Math.floor(q.x1 * sw);
+    const ys = Math.floor(q.y0 * sh), ye = Math.floor(q.y1 * sh);
+    for (let y = ys; y < ye; y++) {
+      for (let x = xs; x < xe; x++) {
+        const i = (y * sw + x) * 4;
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        if (lum < 75) { sumX += x; sumY += y; cnt++; }
+      }
+    }
+    if (cnt >= 12 && cnt < (xe - xs) * (ye - ys) * 0.25) {
+      foundCount++;
+      return { x: (sumX / cnt) / sw, y: (sumY / cnt) / sh };
+    }
+    return q.fallback;
+  });
+
+  drawCornerCanvas();
+  if (!silent) {
+    showToast(foundCount === 4 ? 'Detected all 4 dark corner markers!' : 'Placed default corners — drag handles to refine.', 'info');
+  }
+}
+
+function drawCornerCanvas() {
+  const canvas = document.getElementById('corner-canvas');
+  const img = state.sourceImage;
+  if (!img) return;
+  const maxW = 760;
+  const scale = Math.min(1, maxW / img.width);
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const pts = state.corners.map(c => ({ x: c.x * canvas.width, y: c.y * canvas.height }));
+
+  // Shaded outer mask
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Re-draw clean image inside quad
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+
+  // Quad outline
+  ctx.strokeStyle = '#10b981';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.stroke();
+
+  // 4 Corner Handles
+  const labels = ['TL', 'TR', 'BR', 'BL'];
+  pts.forEach((p, idx) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+    ctx.fillStyle = state.draggingCorner === idx ? '#f59e0b' : '#0F766E';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[idx], p.x, p.y);
+  });
+}
+
+// Projective 3x3 Homography Solver (Gaussian Elimination on 8x8 linear system)
+function computeHomography(srcPts, dstPts) {
+  const A = [];
+  const B = [];
+  for (let i = 0; i < 4; i++) {
+    const sx = srcPts[i].x, sy = srcPts[i].y;
+    const dx = dstPts[i].x, dy = dstPts[i].y;
+    A.push([sx, sy, 1, 0, 0, 0, -sx * dx, -sy * dx]);
+    B.push(dx);
+    A.push([0, 0, 0, sx, sy, 1, -sx * dy, -sy * dy]);
+    B.push(dy);
+  }
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let maxRow = i;
+    for (let k = i + 1; k < n; k++) {
+      if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+    }
+    [A[i], A[maxRow]] = [A[maxRow], A[i]];
+    [B[i], B[maxRow]] = [B[maxRow], B[i]];
+    const pivot = A[i][i] || 1e-12;
+    for (let j = i; j < n; j++) A[i][j] /= pivot;
+    B[i] /= pivot;
+    for (let k = 0; k < n; k++) {
+      if (k === i) continue;
+      const factor = A[k][i];
+      for (let j = i; j < n; j++) A[k][j] -= factor * A[i][j];
+      B[k] -= factor * B[i];
+    }
+  }
+  return [...B, 1];
+}
+
+function applyPerspectiveWarp() {
+  const img = state.sourceImage;
+  if (!img) return;
+
+  // Draw source image onto temp canvas to read pixel data
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = img.width;
+  srcCanvas.height = img.height;
+  const sCtx = srcCanvas.getContext('2d');
+  sCtx.drawImage(img, 0, 0);
+  const srcData = sCtx.getImageData(0, 0, img.width, img.height).data;
+
+  // Map Rectified A4 corners -> Source Image corners (inverse mapping)
+  const dstQuad = [
+    { x: 0, y: 0 }, { x: RECT_W, y: 0 },
+    { x: RECT_W, y: RECT_H }, { x: 0, y: RECT_H }
+  ];
+  const srcQuad = state.corners.map(c => ({ x: c.x * img.width, y: c.y * img.height }));
+  const H = computeHomography(dstQuad, srcQuad);
+
+  const rCtx = state.rectifiedCanvas.getContext('2d');
+  const outImg = rCtx.createImageData(RECT_W, RECT_H);
+  const out = outImg.data;
+  const sw = img.width, sh = img.height;
+
+  for (let y = 0; y < RECT_H; y++) {
+    const h1y = H[1] * y + H[2];
+    const h4y = H[4] * y + H[5];
+    const h7y = H[7] * y + 1;
+    for (let x = 0; x < RECT_W; x++) {
+      const denom = H[6] * x + h7y;
+      const sx = (H[0] * x + h1y) / denom;
+      const sy = (H[3] * x + h4y) / denom;
+      const di = (y * RECT_W + x) * 4;
+      if (sx >= 0 && sx < sw - 1 && sy >= 0 && sy < sh - 1) {
+        const ix = sx | 0, iy = sy | 0;
+        const si = (iy * sw + ix) * 4;
+        out[di] = srcData[si];
+        out[di + 1] = srcData[si + 1];
+        out[di + 2] = srcData[si + 2];
+        out[di + 3] = 255;
+      } else {
+        out[di] = out[di + 1] = out[di + 2] = 255;
+        out[di + 3] = 255;
+      }
+    }
+  }
+  rCtx.putImageData(outImg, 0, 0);
+
+  state.manualOverrides = {};
+  goToScanStep(3);
+  runOMRAnalysis();
+}
+
+/* ============================================================================
+   10. CLIENT-SIDE OMR PIXEL ANALYSIS ENGINE & VISUAL OVERLAY
+   ============================================================================ */
+function computeSectionBubbleCenters(sec, canvasW, canvasH) {
+  const bx = sec.box.x * canvasW;
+  const by = sec.box.y * canvasH;
+  const bw = sec.box.w * canvasW;
+  const bh = sec.box.h * canvasH;
+
+  const cols = Math.max(1, sec.cols || 1);
+  const rows = Math.ceil(sec.count / cols);
+  const colW = bw / cols;
+  const rowH = bh / rows;
+  const opts = sec.options;
+  const labelMargin = Math.min(34, colW * 0.16);
+  const optAreaW = colW - labelMargin - 6;
+  const optStep = optAreaW / opts.length;
+  const r = Math.max(5, Math.min(optStep * 0.34, rowH * 0.34, 13));
+
+  const result = [];
+  for (let i = 0; i < sec.count; i++) {
+    const c = Math.floor(i / rows);
+    const row = i % rows;
+    const qNum = sec.startQ + i;
+    const cellX = bx + c * colW;
+    const cy = by + (row + 0.5) * rowH;
+    const bubbles = opts.map((opt, oi) => ({
+      opt,
+      cx: cellX + labelMargin + (oi + 0.5) * optStep,
+      cy,
+      r
+    }));
+    result.push({ qNum, labelX: cellX + labelMargin - 6, cy, bubbles });
+  }
+  return result;
+}
+
+function measureBubbleFillRatio(gray, w, h, cx, cy, r, markType, contrastBoost) {
+  // Shrink sampling ROI slightly inside border to avoid printed circle/box outlines
+  const innerR = Math.max(3, r * 0.68);
+  const x0 = Math.max(0, Math.floor(cx - innerR));
+  const x1 = Math.min(w - 1, Math.ceil(cx + innerR));
+  const y0 = Math.max(0, Math.floor(cy - innerR));
+  const y1 = Math.min(h - 1, Math.ceil(cy + innerR));
+
+  // Estimate local paper background luminance from a small ring just outside the bubble
+  let bgSum = 0, bgCnt = 0;
+  const bgR = r * 1.25;
+  for (let a = 0; a < 8; a++) {
+    const px = Math.round(cx + Math.cos(a * Math.PI / 4) * bgR);
+    const py = Math.round(cy + Math.sin(a * Math.PI / 4) * bgR);
+    if (px >= 0 && px < w && py >= 0 && py < h) {
+      bgSum += gray[py * w + px];
+      bgCnt++;
+    }
+  }
+  const localBg = bgCnt ? Math.max(150, bgSum / bgCnt) : 235;
+  const darkCutoff = localBg - (70 / contrastBoost);
+
+  let darkPixels = 0, totalPixels = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (markType !== 'xbox') {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy > innerR * innerR) continue;
+      }
+      totalPixels++;
+      if (gray[y * w + x] < darkCutoff) darkPixels++;
+    }
+  }
+  return totalPixels ? (darkPixels / totalPixels) * 100 : 0;
+}
+
+function runOMRAnalysis() {
+  const tpl = getActiveTemplate();
+  const rCtx = state.rectifiedCanvas.getContext('2d');
+  const imgData = rCtx.getImageData(0, 0, RECT_W, RECT_H).data;
+
+  // Convert rectified sheet to grayscale once
+  const gray = new Uint8Array(RECT_W * RECT_H);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+    gray[i] = (0.299 * imgData[p] + 0.587 * imgData[p + 1] + 0.114 * imgData[p + 2]) | 0;
+  }
+
+  // Optional 7-Digit Student ID Grid Detection
+  if (tpl.hasIdGrid && !document.getElementById('review-student-id').value) {
+    const b = tpl.idBox;
+    const bx = b.x * RECT_W, by = b.y * RECT_H, bw = b.w * RECT_W, bh = b.h * RECT_H;
+    const colW = bw / tpl.idDigits;
+    const rowH = bh / 10;
+    const r = Math.min(colW, rowH) * 0.34;
+    let idStr = '';
+    for (let c = 0; c < tpl.idDigits; c++) {
+      let bestDigit = '?', bestRatio = state.threshold * 0.85;
+      for (let d = 0; d < 10; d++) {
+        const cx = bx + (c + 0.5) * colW;
+        const cy = by + (d + 0.5) * rowH;
+        const ratio = measureBubbleFillRatio(gray, RECT_W, RECT_H, cx, cy, r, tpl.markStyle, state.contrast);
+        if (ratio > bestRatio) {
+          bestRatio = ratio;
+          bestDigit = String(d);
+        }
+      }
+      idStr += bestDigit;
+    }
+    if (!idStr.includes('?')) {
+      document.getElementById('review-student-id').value = idStr;
+    }
+  }
+
+  // Analyze every question in every section
+  state.detectedAnswers = {};
+  tpl.sections.forEach(sec => {
+    const qObjs = computeSectionBubbleCenters(sec, RECT_W, RECT_H);
+    qObjs.forEach(qObj => {
+      const ratios = qObj.bubbles.map(bub => ({
+        opt: bub.opt,
+        ratio: measureBubbleFillRatio(gray, RECT_W, RECT_H, bub.cx, bub.cy, bub.r, sec.markType, state.contrast)
+      }));
+      const marked = ratios.filter(r => r.ratio >= state.threshold).map(r => r.opt);
+      let status = 'ok';
+      if (marked.length === 0) status = 'blank';
+      else if (marked.length > 1 && !tpl.multiAnswer) status = 'multi';
+
+      state.detectedAnswers[qObj.qNum] = { marks: marked, status, ratios };
+    });
+  });
+
+  drawOMROverlayCanvas();
+  renderReviewPanel();
+}
+
+function getEffectiveMarks(qNum) {
+  if (state.manualOverrides[qNum] !== undefined) {
+    return { marks: state.manualOverrides[qNum], overridden: true, status: state.manualOverrides[qNum].length ? 'ok' : 'blank' };
+  }
+  const det = state.detectedAnswers[qNum] || { marks: [], status: 'blank' };
+  return { marks: det.marks, overridden: false, status: det.status };
+}
+
+function isQuestionCorrect(tpl, qNum, marks) {
+  const key = (tpl.answerKey[qNum] || []).slice().sort();
+  const ans = (marks || []).slice().sort();
+  if (!key.length || !ans.length) return false;
+  if (key.length !== ans.length) return false;
+  return key.every((v, i) => v === ans[i]);
+}
+
+function getSectionLimit(sec) {
+  const m = Number(sec.maxAttempted);
+  return (m > 0 && m < sec.count) ? m : sec.count;
+}
+
+// Centralized Option-1 / First-N-Answered Grading Engine
+function evaluateTemplateGrades(tpl) {
+  const qStates = {};
+  const sectionResults = [];
+  const overAnswerFlags = [];
+  let objScore = 0;
+  let objMax = 0;
+  let flaggedCount = 0;
+
+  tpl.sections.forEach((sec, idx) => {
+    const limit = getSectionLimit(sec);
+    let answeredCount = 0;
+    let correctCount = 0;
+    let sScore = 0;
+    const sMax = Number((limit * sec.points).toFixed(4));
+
+    for (let i = 0; i < sec.count; i++) {
+      const q = sec.startQ + i;
+      const eff = getEffectiveMarks(q);
+      const isAnswered = eff.marks.length > 0;
+      let ignored = false;
+      let correct = false;
+
+      if (isAnswered) {
+        answeredCount++;
+        if (answeredCount > limit) {
+          ignored = true; // IGNORED_OVER_LIMIT: 0 pts, no penalty
+        } else {
+          correct = isQuestionCorrect(tpl, q, eff.marks);
+          if (correct) {
+            sScore += sec.points;
+            correctCount++;
+          } else if (sec.penalty > 0) {
+            sScore -= sec.penalty;
+          }
+        }
+      }
+
+      const isAmbiguous = !ignored && !eff.overridden && eff.status === 'multi';
+      const isBlankUnneeded = !isAnswered && answeredCount >= limit;
+      if (isAmbiguous) flaggedCount++;
+
+      qStates[q] = {
+        marks: eff.marks,
+        overridden: eff.overridden,
+        status: ignored ? 'IGNORED_OVER_LIMIT' : eff.status,
+        ignored,
+        correct,
+        isBlankUnneeded
+      };
+    }
+
+    const overAnswered = answeredCount > limit;
+    const extraCount = Math.max(0, answeredCount - limit);
+    const shortName = sec.name.split(':')[0] || `Sec ${idx + 1}`;
+    if (overAnswered) {
+      flaggedCount += extraCount;
+      overAnswerFlags.push(`${shortName}: ${answeredCount}/${limit} (${extraCount} extra ignored)`);
+    }
+
+    sScore = Number(sScore.toFixed(4));
+    objScore += sScore;
+    objMax += sMax;
+
+    sectionResults.push({
+      id: sec.id,
+      name: sec.name,
+      shortName,
+      answeredCount,
+      limit,
+      count: sec.count,
+      correctCount,
+      score: Number(sScore.toFixed(2)),
+      max: Number(sMax.toFixed(2)),
+      overAnswered,
+      extraCount
+    });
+  });
+
+  return {
+    qStates,
+    sectionResults,
+    overAnswerFlags,
+    objScore: Number(objScore.toFixed(2)),
+    objMax: Number(objMax.toFixed(2)),
+    flaggedCount
+  };
+}
+
+function drawOMROverlayCanvas() {
+  const canvas = document.getElementById('omr-canvas');
+  canvas.width = RECT_W;
+  canvas.height = RECT_H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(state.rectifiedCanvas, 0, 0);
+
+  const tpl = getActiveTemplate();
+  const evalRes = evaluateTemplateGrades(tpl);
+
+  // Draw ID Box overlay if enabled
+  if (tpl.hasIdGrid) {
+    const b = tpl.idBox;
+    const bx = b.x * RECT_W, by = b.y * RECT_H, bw = b.w * RECT_W, bh = b.h * RECT_H;
+    ctx.strokeStyle = state.gridEditMode ? '#f59e0b' : 'rgba(15, 118, 110, 0.55)';
+    ctx.lineWidth = state.gridEditMode ? 3 : 1.5;
+    ctx.strokeRect(bx, by, bw, bh);
+    if (state.gridEditMode) {
+      drawResizeHandle(ctx, bx + bw, by + bh, '#f59e0b');
+    }
+  }
+
+  // Draw Section overlays & Bubble classifications
+  tpl.sections.forEach(sec => {
+    const bx = sec.box.x * RECT_W, by = sec.box.y * RECT_H;
+    const bw = sec.box.w * RECT_W, bh = sec.box.h * RECT_H;
+
+    if (state.gridEditMode) {
+      ctx.fillStyle = 'rgba(27, 54, 93, 0.08)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = '#1B365D';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.setLineDash([]);
+      drawResizeHandle(ctx, bx + bw, by + bh, '#0F766E');
+    }
+
+    const qObjs = computeSectionBubbleCenters(sec, RECT_W, RECT_H);
+    qObjs.forEach(qObj => {
+      const q = qObj.qNum;
+      const qs = evalRes.qStates[q] || { marks: [], status: 'blank', ignored: false, correct: false };
+      const key = tpl.answerKey[q] || [];
+
+      qObj.bubbles.forEach(bub => {
+        const isMarked = qs.marks.includes(bub.opt);
+        const isKey = key.includes(bub.opt);
+
+        if (state.gridEditMode) {
+          ctx.strokeStyle = 'rgba(15, 118, 110, 0.65)';
+          ctx.lineWidth = 1.5;
+          drawBubbleShape(ctx, bub.cx, bub.cy, bub.r, sec.markType);
+          ctx.stroke();
+          return;
+        }
+
+        if (isMarked) {
+          if (qs.ignored) {
+            // Grey dashed overlay + strike for IGNORED_OVER_LIMIT extra bubbles
+            ctx.strokeStyle = '#64748b';
+            ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([4, 3]);
+            drawBubbleShape(ctx, bub.cx, bub.cy, bub.r + 2, sec.markType);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(bub.cx - bub.r, bub.cy - bub.r);
+            ctx.lineTo(bub.cx + bub.r, bub.cy + bub.r);
+            ctx.stroke();
+          } else {
+            if (qs.status === 'multi' && !tpl.multiAnswer) {
+              ctx.strokeStyle = '#f59e0b'; // Amber for ambiguous multi-mark
+              ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+            } else if (qs.correct) {
+              ctx.strokeStyle = '#10b981'; // Green for correct
+              ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+            } else {
+              ctx.strokeStyle = '#e11d48'; // Red for incorrect
+              ctx.fillStyle = 'rgba(225, 29, 72, 0.25)';
+            }
+            ctx.lineWidth = 3;
+            drawBubbleShape(ctx, bub.cx, bub.cy, bub.r + 2, sec.markType);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (isKey && !qs.correct && !qs.ignored && !qs.isBlankUnneeded) {
+          // Blue dashed ring showing expected correct answer for counted incorrect/needed blank
+          ctx.strokeStyle = '#2563eb';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([3, 2]);
+          drawBubbleShape(ctx, bub.cx, bub.cy, bub.r + 2, sec.markType);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      });
+
+      // Highlight blank question label in amber only if section still has unanswered required slots
+      if (!state.gridEditMode && qs.status === 'blank' && !qs.isBlankUnneeded) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
+        ctx.beginPath();
+        ctx.arc(qObj.labelX - 8, qObj.cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  });
+}
+
+function drawBubbleShape(ctx, cx, cy, r, markType) {
+  if (markType === 'xbox') {
+    ctx.beginPath();
+    ctx.rect(cx - r, cy - r, r * 2, r * 2);
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  }
+}
+
+function drawResizeHandle(ctx, x, y, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 10, y - 10, 20, 20);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x - 10, y - 10, 20, 20);
+}
+
+function onSensitivityChange() {
+  state.threshold = Number(document.getElementById('slider-threshold').value);
+  state.contrast = Number(document.getElementById('slider-contrast').value) / 10;
+  document.getElementById('threshold-val-label').textContent = `${state.threshold}%`;
+  document.getElementById('contrast-val-label').textContent = `${state.contrast.toFixed(1)}x`;
+  runOMRAnalysis();
+}
+
+function toggleGridEditMode() {
+  state.gridEditMode = !state.gridEditMode;
+  document.getElementById('grid-edit-banner').classList.toggle('hidden', !state.gridEditMode);
+  document.getElementById('btn-save-calibration').classList.toggle('hidden', !state.gridEditMode);
+  const btn = document.getElementById('btn-toggle-edit-grid');
+  btn.textContent = state.gridEditMode ? 'Done Editing' : 'Edit Grid Layout';
+  btn.className = state.gridEditMode
+    ? 'px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-bold transition'
+    : 'px-3 py-1.5 rounded-xl border border-navy-300 bg-navy-50 text-navy-700 hover:bg-navy-100 text-xs font-semibold transition';
+  if (!state.gridEditMode) runOMRAnalysis();
+  else drawOMROverlayCanvas();
+}
+
+function saveGridCalibration() {
+  persistTemplates();
+  state.gridEditMode = false;
+  document.getElementById('grid-edit-banner').classList.add('hidden');
+  document.getElementById('btn-save-calibration').classList.add('hidden');
+  document.getElementById('btn-toggle-edit-grid').textContent = 'Edit Grid Layout';
+  document.getElementById('btn-toggle-edit-grid').className = 'px-3 py-1.5 rounded-xl border border-navy-300 bg-navy-50 text-navy-700 hover:bg-navy-100 text-xs font-semibold transition';
+  runOMRAnalysis();
+  showToast('Grid calibration saved to active template!', 'success');
+}
+
+/* ============================================================================
+   11. INTERACTIVE REVIEW PANEL & 1-TAP OVERRIDE
+   ============================================================================ */
+function renderReviewPanel() {
+  const tpl = getActiveTemplate();
+  document.getElementById('review-group-badge').textContent = tpl.group;
+
+  // Manual Section E box visibility
+  const manBox = document.getElementById('review-manual-sec-box');
+  const manInput = document.getElementById('review-manual-score');
+  if (tpl.manualSecMax > 0) {
+    manBox.classList.remove('hidden');
+    document.getElementById('review-manual-label').textContent = tpl.manualSecLabel || 'Section E: Practical (1 of 4)';
+    document.getElementById('review-manual-max').textContent = Number(tpl.manualSecMax).toFixed(2);
+    manInput.max = tpl.manualSecMax;
+    if (parseFloat(manInput.value) > tpl.manualSecMax) manInput.value = tpl.manualSecMax;
+  } else {
+    manBox.classList.add('hidden');
+    manInput.value = '0';
+  }
+
+  recalcReviewScore();
+}
+
+function recalcReviewScore() {
+  const tpl = getActiveTemplate();
+  const evalRes = evaluateTemplateGrades(tpl);
+  const secScoresEl = document.getElementById('review-section-scores');
+  const pillsEl = document.getElementById('review-question-pills');
+  pillsEl.innerHTML = '';
+
+  // Over-Answered Warning Banner
+  const oaBanner = document.getElementById('review-overanswer-banner');
+  const oaDetails = document.getElementById('review-overanswer-details');
+  if (evalRes.overAnswerFlags.length > 0) {
+    oaBanner.classList.remove('hidden');
+    oaDetails.innerHTML = evalRes.overAnswerFlags.map(f => `<div>• ${f}</div>`).join('');
+  } else {
+    oaBanner.classList.add('hidden');
+    oaDetails.innerHTML = '';
+  }
+
+  // Per-Section Breakdown Table (Section | Ans / Limit | Correct | Score / Max)
+  let tblHtml = `
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="bg-slate-100 text-[10px] font-bold uppercase text-slate-600 border-b border-slate-200">
+          <th class="py-1.5 px-2.5">Section</th>
+          <th class="py-1.5 px-2 text-center">Ans / Lim</th>
+          <th class="py-1.5 px-2 text-center">Correct</th>
+          <th class="py-1.5 px-2.5 text-right">Score / Max</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">`;
+
+  evalRes.sectionResults.forEach(sr => {
+    const rowCls = sr.overAnswered ? 'bg-amber-50/80' : 'bg-white';
+    const limBadge = sr.overAnswered
+      ? `<span class="px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 font-bold">${sr.answeredCount}/${sr.limit}</span>`
+      : `<span class="font-semibold text-slate-700">${sr.answeredCount}/${sr.limit}</span>`;
+    tblHtml += `
+      <tr class="${rowCls}">
+        <td class="py-1.5 px-2.5 font-bold text-navy-800">${sr.shortName}</td>
+        <td class="py-1.5 px-2 text-center">${limBadge}</td>
+        <td class="py-1.5 px-2 text-center font-semibold text-slate-700">${sr.correctCount}</td>
+        <td class="py-1.5 px-2.5 text-right font-extrabold text-navy-800">${sr.score.toFixed(2)} / ${sr.max.toFixed(2)}</td>
+      </tr>`;
+  });
+  tblHtml += `</tbody></table>`;
+  secScoresEl.innerHTML = tblHtml;
+
+  // Render Question Pills
+  tpl.sections.forEach(sec => {
+    for (let i = 0; i < sec.count; i++) {
+      const q = sec.startQ + i;
+      const qs = evalRes.qStates[q];
+      const btn = document.createElement('button');
+
+      let pillStyle = 'bg-emerald-50 border-emerald-300 text-emerald-800';
+      let subLabel = qs.marks.length ? qs.marks.join('') : '—';
+      let titleTip = `Q${q}: ${subLabel}`;
+
+      if (qs.ignored) {
+        pillStyle = 'bg-slate-100 border-dashed border-slate-400 text-slate-500';
+        subLabel = `${qs.marks.join('')}×`;
+        titleTip = `Q${q}: IGNORED_OVER_LIMIT (exceeds section limit of ${getSectionLimit(sec)})`;
+      } else if (!qs.overridden && qs.status === 'multi') {
+        pillStyle = 'bg-amber-50 border-amber-400 text-amber-900 ring-1 ring-amber-300';
+        titleTip = `Q${q}: Multiple bubbles detected`;
+      } else if (qs.status === 'blank') {
+        pillStyle = qs.isBlankUnneeded
+          ? 'bg-slate-50 border-slate-200 text-slate-400'
+          : 'bg-amber-50 border-amber-300 text-amber-800';
+      } else if (!qs.correct) {
+        pillStyle = 'bg-rose-50 border-rose-300 text-rose-800';
+      }
+
+      btn.title = titleTip;
+      btn.className = `px-1.5 py-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center transition hover:scale-105 ${pillStyle}`;
+      btn.innerHTML = `<span class="text-[10px] opacity-70">Q${q}</span><span class="${qs.ignored ? 'line-through' : ''}">${subLabel}</span>`;
+      btn.onclick = () => openPillEditor(q, sec);
+      pillsEl.appendChild(btn);
+    }
+  });
+
+  const rawManual = tpl.manualSecMax > 0 ? (parseFloat(document.getElementById('review-manual-score').value) || 0) : 0;
+  const manualPts = Math.max(0, Math.min(tpl.manualSecMax || 0, rawManual));
+  const total = Number((evalRes.objScore + manualPts).toFixed(2));
+  const maxTotal = Number((evalRes.objMax + (tpl.manualSecMax || 0)).toFixed(2));
+  const pct = maxTotal > 0 ? Math.round((total / maxTotal) * 1000) / 10 : 0;
+
+  document.getElementById('review-total-score').textContent = total.toFixed(2);
+  document.getElementById('review-max-score').textContent = maxTotal.toFixed(2);
+  document.getElementById('review-percentage').textContent = `${pct}%`;
+  document.getElementById('review-flag-count').textContent = `${evalRes.flaggedCount} flagged`;
+}
+
+function openPillEditor(qNum, sec) {
+  state.editingPillQ = qNum;
+  const tpl = getActiveTemplate();
+  const box = document.getElementById('pill-quick-editor');
+  box.classList.remove('hidden');
+  const key = (tpl.answerKey[qNum] || []).join(',');
+  document.getElementById('pill-edit-title').textContent = `Override Q${qNum} (Key: ${key || 'None'})`;
+
+  const optsEl = document.getElementById('pill-edit-options');
+  optsEl.innerHTML = '';
+  const current = getEffectiveMarks(qNum).marks;
+
+  sec.options.forEach(opt => {
+    const active = current.includes(opt);
+    const b = document.createElement('button');
+    b.className = active
+      ? 'px-3 py-1.5 rounded-lg bg-navy-700 text-white text-xs font-bold'
+      : 'px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100';
+    b.textContent = opt;
+    b.onclick = () => {
+      if (tpl.multiAnswer) {
+        const next = current.includes(opt) ? current.filter(x => x !== opt) : [...current, opt];
+        state.manualOverrides[qNum] = next;
+      } else {
+        state.manualOverrides[qNum] = [opt];
+      }
+      openPillEditor(qNum, sec);
+      drawOMROverlayCanvas();
+      recalcReviewScore();
+    };
+    optsEl.appendChild(b);
+  });
+
+  // Clear / Blank button
+  const clr = document.createElement('button');
+  clr.className = 'px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 text-xs font-semibold hover:bg-amber-200';
+  clr.textContent = 'Blank';
+  clr.onclick = () => {
+    state.manualOverrides[qNum] = [];
+    openPillEditor(qNum, sec);
+    drawOMROverlayCanvas();
+    recalcReviewScore();
+  };
+  optsEl.appendChild(clr);
+}
+
+function closePillEditor() {
+  state.editingPillQ = null;
+  document.getElementById('pill-quick-editor').classList.add('hidden');
+}
+
+function saveCurrentGrade() {
+  const tpl = getActiveTemplate();
+  const studentId = document.getElementById('review-student-id').value.trim() || `STU-${Date.now().toString().slice(-4)}`;
+  const studentName = document.getElementById('review-student-name').value.trim() || 'Unnamed Student';
+  const rawManual = tpl.manualSecMax > 0 ? (parseFloat(document.getElementById('review-manual-score').value) || 0) : 0;
+  const manualScore = Number(Math.max(0, Math.min(tpl.manualSecMax || 0, rawManual)).toFixed(2));
+
+  const evalRes = evaluateTemplateGrades(tpl);
+  const sectionScores = {};
+  evalRes.sectionResults.forEach(sr => {
+    sectionScores[sr.id] = { shortName: sr.shortName, score: sr.score, max: sr.max, answered: sr.answeredCount, limit: sr.limit };
+  });
+
+  const answers = {};
+  Object.keys(evalRes.qStates).forEach(q => {
+    answers[q] = evalRes.qStates[q].marks;
+  });
+
+  const total = Number((evalRes.objScore + manualScore).toFixed(2));
+  const maxTotal = Number((evalRes.objMax + (tpl.manualSecMax || 0)).toFixed(2));
+  const percentage = maxTotal > 0 ? Number(((total / maxTotal) * 100).toFixed(1)) : 0;
+
+  state.gradebook.unshift({
+    id: 'rec_' + Date.now(),
+    timestamp: new Date().toISOString(),
+    studentId,
+    studentName,
+    templateId: tpl.id,
+    templateName: tpl.name,
+    group: tpl.group,
+    objScore: evalRes.objScore,
+    objMax: evalRes.objMax,
+    manualScore,
+    manualMax: tpl.manualSecMax || 0,
+    sectionScores,
+    overAnswerFlags: evalRes.overAnswerFlags,
+    total,
+    maxTotal,
+    percentage,
+    answers
+  });
+
+  persistGradebook();
+  showToast(`Saved ${studentName} (${total.toFixed(2)}/${maxTotal.toFixed(2)} — ${percentage}%) to Gradebook!`, 'success');
+
+  if (state.batchQueue.length > 1 && state.batchIndex < state.batchQueue.length - 1) {
+    nextBatchItem();
+  }
+}
+
+/* ============================================================================
+   12. CANVAS POINTER / TOUCH INTERACTIONS (CORNERS & VISUAL GRID CALIBRATION)
+   ============================================================================ */
+function getCanvasCoords(canvas, evt) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+  const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+  return {
+    x: ((clientX - rect.left) / rect.width) * canvas.width,
+    y: ((clientY - rect.top) / rect.height) * canvas.height
+  };
+}
+
+function setupCanvasInteractions() {
+  // 1) Corner Dragging on Step 2 Canvas
+  const cCanvas = document.getElementById('corner-canvas');
+  const onCornerDown = (e) => {
+    e.preventDefault();
+    const pt = getCanvasCoords(cCanvas, e);
+    let best = -1, bestDist = 36;
+    state.corners.forEach((c, idx) => {
+      const d = Math.hypot(c.x * cCanvas.width - pt.x, c.y * cCanvas.height - pt.y);
+      if (d < bestDist) { bestDist = d; best = idx; }
+    });
+    state.draggingCorner = best;
+    if (best !== -1) drawCornerCanvas();
+  };
+  const onCornerMove = (e) => {
+    if (state.draggingCorner === -1) return;
+    e.preventDefault();
+    const pt = getCanvasCoords(cCanvas, e);
+    state.corners[state.draggingCorner] = {
+      x: Math.max(0, Math.min(1, pt.x / cCanvas.width)),
+      y: Math.max(0, Math.min(1, pt.y / cCanvas.height))
+    };
+    drawCornerCanvas();
+  };
+  const onCornerUp = () => {
+    if (state.draggingCorner !== -1) {
+      state.draggingCorner = -1;
+      drawCornerCanvas();
+    }
+  };
+  cCanvas.addEventListener('mousedown', onCornerDown);
+  cCanvas.addEventListener('touchstart', onCornerDown, { passive: false });
+  window.addEventListener('mousemove', onCornerMove);
+  window.addEventListener('touchmove', onCornerMove, { passive: false });
+  window.addEventListener('mouseup', onCornerUp);
+  window.addEventListener('touchend', onCornerUp);
+
+  // 2) Visual Grid Layout Drag/Resize on Step 3 Canvas
+  const oCanvas = document.getElementById('omr-canvas');
+  const onOmrDown = (e) => {
+    if (!state.gridEditMode) return;
+    e.preventDefault();
+    const pt = getCanvasCoords(oCanvas, e);
+    const nx = pt.x / RECT_W, ny = pt.y / RECT_H;
+    const tpl = getActiveTemplate();
+
+    const targets = tpl.sections.map((s, idx) => ({ type: 'section', idx, box: s.box }));
+    if (tpl.hasIdGrid) targets.push({ type: 'idBox', idx: -1, box: tpl.idBox });
+
+    for (const t of targets) {
+      const b = t.box;
+      // Check bottom-right resize handle first
+      if (Math.abs(nx - (b.x + b.w)) < 0.035 && Math.abs(ny - (b.y + b.h)) < 0.03) {
+        state.dragBoxInfo = { ...t, mode: 'resize', startX: nx, startY: ny, orig: { ...b } };
+        return;
+      }
+      // Check inside box for move
+      if (nx >= b.x && nx <= b.x + b.w && ny >= b.y && ny <= b.y + b.h) {
+        state.dragBoxInfo = { ...t, mode: 'move', startX: nx, startY: ny, orig: { ...b } };
+        return;
+      }
+    }
+  };
+  const onOmrMove = (e) => {
+    if (!state.dragBoxInfo) return;
+    e.preventDefault();
+    const pt = getCanvasCoords(oCanvas, e);
+    const nx = pt.x / RECT_W, ny = pt.y / RECT_H;
+    const d = state.dragBoxInfo;
+    const dx = nx - d.startX, dy = ny - d.startY;
+    const tpl = getActiveTemplate();
+    const targetBox = d.type === 'idBox' ? tpl.idBox : tpl.sections[d.idx].box;
+
+    if (d.mode === 'move') {
+      targetBox.x = Math.max(0.01, Math.min(0.99 - d.orig.w, d.orig.x + dx));
+      targetBox.y = Math.max(0.01, Math.min(0.99 - d.orig.h, d.orig.y + dy));
+    } else {
+      targetBox.w = Math.max(0.12, Math.min(0.99 - d.orig.x, d.orig.w + dx));
+      targetBox.h = Math.max(0.05, Math.min(0.99 - d.orig.y, d.orig.h + dy));
+    }
+    drawOMROverlayCanvas();
+  };
+  const onOmrUp = () => { state.dragBoxInfo = null; };
+
+  oCanvas.addEventListener('mousedown', onOmrDown);
+  oCanvas.addEventListener('touchstart', onOmrDown, { passive: false });
+  window.addEventListener('mousemove', onOmrMove);
+  window.addEventListener('touchmove', onOmrMove, { passive: false });
+  window.addEventListener('mouseup', onOmrUp);
+  window.addEventListener('touchend', onOmrUp);
+}
+
+/* ============================================================================
+   13. CUSTOM TEMPLATE BUILDER & INTERACTIVE ANSWER KEY EDITOR
+   ============================================================================ */
+function renderTemplatesView() {
+  const listEl = document.getElementById('template-list-container');
+  listEl.innerHTML = '';
+  state.templates.forEach(t => {
+    const active = t.id === state.editorTemplateId;
+    const totalQ = t.sections.reduce((a, s) => a + s.count, 0);
+    const card = document.createElement('button');
+    card.className = `w-full text-left p-3.5 rounded-2xl border transition ${
+      active ? 'bg-navy-50 border-navy-700 ring-1 ring-navy-700' : 'bg-white border-slate-200 hover:border-slate-300'
+    }`;
+    card.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-bold text-sm text-navy-800 truncate">${t.name}</span>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${t.markStyle === 'xbox' ? 'bg-amber-100 text-amber-800' : 'bg-tealx-100 text-tealx-800'}">${t.markStyle === 'xbox' ? 'X-Box' : 'Bubble'}</span>
+      </div>
+      <p class="text-xs text-slate-500 mt-1">${t.group} • ${t.sections.length} section(s) • ${totalQ} Qs</p>
+    `;
+    card.onclick = () => {
+      state.editorTemplateId = t.id;
+      loadTemplateIntoEditor(t);
+      renderTemplatesView();
+    };
+    listEl.appendChild(card);
+  });
+
+  if (!state.editorDraft || state.editorDraft.id !== state.editorTemplateId) {
+    const tpl = state.templates.find(t => t.id === state.editorTemplateId) || state.templates[0];
+    loadTemplateIntoEditor(tpl);
+  }
+}
+
+function loadTemplateIntoEditor(tpl) {
+  state.editorDraft = JSON.parse(JSON.stringify(tpl));
+  document.getElementById('tpl-editor-heading').textContent = `Editing: ${tpl.name}`;
+  document.getElementById('tpl-name').value = tpl.name;
+  document.getElementById('tpl-group').value = tpl.group;
+  document.getElementById('tpl-mark-style').value = tpl.markStyle;
+  document.getElementById('tpl-manual-max').value = tpl.manualSecMax || 0;
+  document.getElementById('tpl-id-formula').value = tpl.idFormula || '';
+  document.getElementById('tpl-multi-answer').checked = !!tpl.multiAnswer;
+  document.getElementById('tpl-has-id-grid').checked = !!tpl.hasIdGrid;
+  renderEditorSections();
+  renderEditorAnswerKey();
+  updateEditorTotalMaxReadout();
+}
+
+function updateEditorTotalMaxReadout() {
+  if (!state.editorDraft) return;
+  const objMax = state.editorDraft.sections.reduce((acc, s) => acc + getSectionLimit(s) * (Number(s.points) || 0), 0);
+  const manMax = Math.max(0, parseFloat(document.getElementById('tpl-manual-max').value) || 0);
+  const totalMax = objMax + manMax;
+  document.getElementById('tpl-total-max-readout').textContent =
+    `Total Exam Max: ${totalMax.toFixed(2)} pts (Objective: ${objMax.toFixed(2)} + Practical: ${manMax.toFixed(2)})`;
+}
+
+function renderEditorSections() {
+  const el = document.getElementById('tpl-sections-list');
+  el.innerHTML = '';
+  state.editorDraft.sections.forEach((sec, idx) => {
+    const maxAttVal = (sec.maxAttempted && sec.maxAttempted > 0) ? sec.maxAttempted : '';
+    const row = document.createElement('div');
+    row.className = 'p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-7 gap-2 items-end text-xs';
+    row.innerHTML = `
+      <div class="col-span-2">
+        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Section Name</label>
+        <input type="text" value="${sec.name}" onchange="updateDraftSection(${idx},'name',this.value)" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-semibold">
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Start / Count</label>
+        <div class="flex gap-1">
+          <input type="number" min="1" value="${sec.startQ}" onchange="updateDraftSection(${idx},'startQ',+this.value)" class="w-1/2 rounded-lg border border-slate-300 px-1.5 py-1.5">
+          <input type="number" min="1" max="100" value="${sec.count}" onchange="updateDraftSection(${idx},'count',+this.value)" class="w-1/2 rounded-lg border border-slate-300 px-1.5 py-1.5">
+        </div>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Max Att. (blank=all)</label>
+        <input type="number" min="1" max="${sec.count}" placeholder="All" value="${maxAttVal}" onchange="updateDraftSection(${idx},'maxAttempted',this.value)" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-semibold">
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Cols / Pts</label>
+        <div class="flex gap-1">
+          <input type="number" min="1" max="4" value="${sec.cols}" onchange="updateDraftSection(${idx},'cols',+this.value)" class="w-1/2 rounded-lg border border-slate-300 px-1.5 py-1.5">
+          <input type="number" min="0.05" step="0.05" value="${sec.points}" onchange="updateDraftSection(${idx},'points',+this.value)" class="w-1/2 rounded-lg border border-slate-300 px-1.5 py-1.5">
+        </div>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Options (CSV)</label>
+        <input type="text" value="${sec.options.join(',')}" onchange="updateDraftSection(${idx},'options',this.value)" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 font-mono">
+      </div>
+      <div class="flex justify-end">
+        <button onclick="removeDraftSection(${idx})" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Remove</button>
+      </div>
+    `;
+    el.appendChild(row);
+  });
+}
+
+function updateDraftSection(idx, field, val) {
+  const sec = state.editorDraft.sections[idx];
+  if (field === 'options') {
+    sec.options = val.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+    if (!sec.options.length) sec.options = ['A', 'B', 'C', 'D'];
+  } else if (field === 'maxAttempted') {
+    const n = parseInt(val, 10);
+    sec.maxAttempted = (n > 0) ? Math.min(n, sec.count) : null;
+  } else {
+    sec[field] = val;
+  }
+  renderEditorAnswerKey();
+  updateEditorTotalMaxReadout();
+}
+
+function addSectionToEditor() {
+  const secs = state.editorDraft.sections;
+  const last = secs[secs.length - 1];
+  const nextStart = last ? last.startQ + last.count : 1;
+  secs.push({
+    id: 'sec_' + Date.now(),
+    name: `Section ${secs.length + 1} (Q${nextStart}–Q${nextStart + 9})`,
+    startQ: nextStart, count: 10, maxAttempted: null, cols: 2,
+    options: ['A', 'B', 'C', 'D'], points: 0.25, penalty: 0,
+    markType: document.getElementById('tpl-mark-style').value,
+    box: { x: 0.08, y: 0.22, w: 0.84, h: 0.25 }
+  });
+  renderEditorSections();
+  renderEditorAnswerKey();
+  updateEditorTotalMaxReadout();
+}
+
+function removeDraftSection(idx) {
+  if (state.editorDraft.sections.length <= 1) {
+    showToast('A template must have at least one section.', 'warn');
+    return;
+  }
+  state.editorDraft.sections.splice(idx, 1);
+  renderEditorSections();
+  renderEditorAnswerKey();
+  updateEditorTotalMaxReadout();
+}
+
+function renderEditorAnswerKey() {
+  const el = document.getElementById('tpl-answer-key-matrix');
+  el.innerHTML = '';
+  const multi = document.getElementById('tpl-multi-answer').checked;
+
+  state.editorDraft.sections.forEach(sec => {
+    for (let i = 0; i < sec.count; i++) {
+      const q = sec.startQ + i;
+      const cur = state.editorDraft.answerKey[q] || [];
+      const row = document.createElement('div');
+      row.className = 'flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200';
+      const label = document.createElement('span');
+      label.className = 'text-xs font-bold text-navy-800 w-9 shrink-0';
+      label.textContent = `Q${q}`;
+      row.appendChild(label);
+
+      const btnWrap = document.createElement('div');
+      btnWrap.className = 'flex flex-wrap gap-1';
+      sec.options.forEach(opt => {
+        const isOn = cur.includes(opt);
+        const b = document.createElement('button');
+        b.className = isOn
+          ? 'w-7 h-7 rounded-full bg-tealx-600 text-white text-xs font-bold shadow-xs'
+          : 'w-7 h-7 rounded-full bg-white border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100';
+        b.textContent = opt;
+        b.onclick = () => {
+          if (multi) {
+            state.editorDraft.answerKey[q] = isOn ? cur.filter(x => x !== opt) : [...cur, opt];
+          } else {
+            state.editorDraft.answerKey[q] = [opt];
+          }
+          renderEditorAnswerKey();
+        };
+        btnWrap.appendChild(b);
+      });
+      row.appendChild(btnWrap);
+      el.appendChild(row);
+    }
+  });
+}
+
+function saveEditorTemplate() {
+  const d = state.editorDraft;
+  d.name = document.getElementById('tpl-name').value.trim() || 'Untitled Template';
+  d.group = document.getElementById('tpl-group').value.trim() || 'Group A';
+  d.markStyle = document.getElementById('tpl-mark-style').value;
+  d.manualSecMax = Math.max(0, Number(document.getElementById('tpl-manual-max').value) || 0);
+  d.idFormula = document.getElementById('tpl-id-formula').value.trim();
+  d.multiAnswer = document.getElementById('tpl-multi-answer').checked;
+  d.hasIdGrid = document.getElementById('tpl-has-id-grid').checked;
+  d.sections.forEach(s => { s.markType = d.markStyle; });
+
+  const idx = state.templates.findIndex(t => t.id === d.id);
+  if (idx >= 0) state.templates[idx] = JSON.parse(JSON.stringify(d));
+  else state.templates.push(JSON.parse(JSON.stringify(d)));
+
+  persistTemplates();
+  populateTemplateSelectors();
+  renderTemplatesView();
+  showToast(`Saved template "${d.name}"!`, 'success');
+}
+
+function createNewCustomTemplate() {
+  const id = 'tpl_' + Date.now();
+  const tpl = {
+    id, name: 'Custom Bubble Sheet (20 Qs)', group: 'Group A', markStyle: 'bubble',
+    multiAnswer: false, hasIdGrid: false, idDigits: 7, idFormula: '',
+    idBox: { x: 0.56, y: 0.11, w: 0.36, h: 0.25 },
+    manualSecLabel: '', manualSecMax: 0,
+    sections: [{
+      id: 'sec1', name: 'Section 1 (Q1–Q20)', startQ: 1, count: 20, cols: 2,
+      options: ['A', 'B', 'C', 'D'], points: 1, penalty: 0, markType: 'bubble',
+      box: { x: 0.08, y: 0.24, w: 0.84, h: 0.58 }
+    }],
+    answerKey: {}
+  };
+  state.templates.push(tpl);
+  state.editorTemplateId = id;
+  persistTemplates();
+  populateTemplateSelectors();
+  loadTemplateIntoEditor(tpl);
+  renderTemplatesView();
+  showToast('Created new custom template!', 'success');
+}
+
+function cloneActiveEditorTemplate() {
+  const clone = JSON.parse(JSON.stringify(state.editorDraft));
+  clone.id = 'tpl_' + Date.now();
+  clone.name = clone.name + ' (Copy)';
+  state.templates.push(clone);
+  state.editorTemplateId = clone.id;
+  persistTemplates();
+  populateTemplateSelectors();
+  loadTemplateIntoEditor(clone);
+  renderTemplatesView();
+  showToast('Template cloned!', 'success');
+}
+
+function deleteEditorTemplate() {
+  if (state.templates.length <= 1) {
+    showToast('Cannot delete the last remaining template.', 'warn');
+    return;
+  }
+  openConfirmModal('Delete Template', `Delete "${state.editorDraft.name}"? This cannot be undone.`, () => {
+    state.templates = state.templates.filter(t => t.id !== state.editorDraft.id);
+    if (state.activeTemplateId === state.editorDraft.id) state.activeTemplateId = state.templates[0].id;
+    state.editorTemplateId = state.templates[0].id;
+    persistTemplates();
+    populateTemplateSelectors();
+    loadTemplateIntoEditor(state.templates[0]);
+    renderTemplatesView();
+    showToast('Template deleted.', 'info');
+  });
+}
+
+function exportTemplatesJSON() {
+  downloadFile(JSON.stringify(state.templates, null, 2), 'markscan_omr_templates.json', 'application/json');
+  showToast('Templates exported as JSON.', 'success');
+}
+
+function importTemplatesJSON(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const parsed = JSON.parse(r.result);
+      if (!Array.isArray(parsed) || !parsed.length || !parsed[0].sections) throw new Error();
+      state.templates = parsed;
+      state.activeTemplateId = parsed[0].id;
+      state.editorTemplateId = parsed[0].id;
+      persistTemplates();
+      populateTemplateSelectors();
+      loadTemplateIntoEditor(parsed[0]);
+      renderTemplatesView();
+      showToast(`Imported ${parsed.length} template(s)!`, 'success');
+    } catch {
+      showToast('Invalid template JSON file.', 'error');
+    }
+  };
+  r.readAsText(file);
+  evt.target.value = '';
+}
+
+/* ============================================================================
+   14. GRADEBOOK, ITEM ANALYSIS & EXCEL / MOODLE CSV EXPORTS
+   ============================================================================ */
+function renderGradebook() {
+  const filterId = document.getElementById('gb-filter-template').value;
+  const rows = filterId === 'all' ? state.gradebook : state.gradebook.filter(r => r.templateId === filterId);
+
+  // KPIs
+  document.getElementById('kpi-total').textContent = rows.length;
+  if (rows.length) {
+    const pcts = rows.map(r => r.percentage);
+    const avg = (pcts.reduce((a, b) => a + b, 0) / rows.length).toFixed(1);
+    const pass = Math.round((pcts.filter(p => p >= 50).length / rows.length) * 100);
+    document.getElementById('kpi-avg').textContent = `${avg}%`;
+    document.getElementById('kpi-minmax').textContent = `${Math.max(...pcts)}% / ${Math.min(...pcts)}%`;
+    document.getElementById('kpi-pass').textContent = `${pass}%`;
+  } else {
+    document.getElementById('kpi-avg').textContent = '0%';
+    document.getElementById('kpi-minmax').textContent = '-- / --';
+    document.getElementById('kpi-pass').textContent = '0%';
+  }
+
+  const tbody = document.getElementById('gradebook-tbody');
+  tbody.innerHTML = '';
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400 text-sm">No graded sheets yet. Scan a sheet or click <strong>Try Demo Scan</strong> to test!</td></tr>`;
+    return;
+  }
+
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.className = 'hover:bg-slate-50';
+    const badgeColor = r.percentage >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800';
+    const hasFlags = Array.isArray(r.overAnswerFlags) && r.overAnswerFlags.length > 0;
+    const flagHtml = hasFlags
+      ? `<span title="${r.overAnswerFlags.join(' | ')}" class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Over-answered</span>`
+      : `<span class="text-xs text-slate-400">OK</span>`;
+
+    tr.innerHTML = `
+      <td class="py-3 px-4 font-mono text-xs font-bold text-navy-800">${r.studentId}</td>
+      <td class="py-3 px-4 font-semibold text-slate-800">${r.studentName}</td>
+      <td class="py-3 px-4 text-xs text-slate-600"><span class="font-bold text-navy-700">${r.group}</span><br><span class="text-[11px] text-slate-400">${r.templateName}</span></td>
+      <td class="py-3 px-4 text-center font-semibold">${Number(r.objScore).toFixed(2)}/${Number(r.objMax).toFixed(2)}</td>
+      <td class="py-3 px-4 text-center text-slate-600">${r.manualMax ? `${Number(r.manualScore).toFixed(2)}/${Number(r.manualMax).toFixed(2)}` : '—'}</td>
+      <td class="py-3 px-4 text-center font-extrabold text-navy-800">${Number(r.total).toFixed(2)}/${Number(r.maxTotal).toFixed(2)}</td>
+      <td class="py-3 px-4 text-center"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${badgeColor}">${r.percentage}%</span></td>
+      <td class="py-3 px-4 text-center">${flagHtml}</td>
+      <td class="py-3 px-4 text-right">
+        <button onclick="deleteGradeRecord('${r.id}')" class="text-xs font-semibold text-rose-600 hover:underline">Delete</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function deleteGradeRecord(id) {
+  state.gradebook = state.gradebook.filter(r => r.id !== id);
+  persistGradebook();
+  renderGradebook();
+  showToast('Record removed.', 'info');
+}
+
+function confirmClearGradebook() {
+  if (!state.gradebook.length) return;
+  openConfirmModal('Clear Gradebook', `Delete all ${state.gradebook.length} graded student records?`, () => {
+    state.gradebook = [];
+    persistGradebook();
+    renderGradebook();
+    showToast('Gradebook cleared.', 'info');
+  });
+}
+
+function renderItemAnalysis() {
+  const tplId = document.getElementById('analysis-template-select').value || state.activeTemplateId;
+  const tpl = state.templates.find(t => t.id === tplId) || state.templates[0];
+  const rows = state.gradebook.filter(r => r.templateId === tpl.id);
+  const el = document.getElementById('analysis-content');
+
+  if (!rows.length) {
+    el.innerHTML = `<p class="text-sm text-slate-500 text-center py-8">No graded students recorded for <strong>${tpl.name}</strong> yet.</p>`;
+    return;
+  }
+
+  let html = `<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <p class="text-sm font-bold text-navy-800">Analyzing ${rows.length} student(s) for ${tpl.name}</p>
+    <span class="text-xs text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full font-semibold">Red bars = Hardest questions (&lt;50% correct)</span>
+  </div><div class="space-y-2.5">`;
+
+  tpl.sections.forEach(sec => {
+    html += `<h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 pt-2">${sec.name}</h4>`;
+    for (let i = 0; i < sec.count; i++) {
+      const q = sec.startQ + i;
+      let correctCnt = 0;
+      rows.forEach(r => {
+        if (isQuestionCorrect(tpl, q, r.answers[q] || [])) correctCnt++;
+      });
+      const pct = Math.round((correctCnt / rows.length) * 100);
+      const barColor = pct < 50 ? 'bg-rose-500' : (pct < 75 ? 'bg-amber-500' : 'bg-tealx-600');
+      const key = (tpl.answerKey[q] || []).join('');
+      html += `
+        <div class="flex items-center gap-3 text-xs">
+          <span class="w-16 font-bold text-navy-800 shrink-0">Q${q} <span class="text-slate-400 font-normal">(${key})</span></span>
+          <div class="flex-1 bg-slate-100 rounded-full h-4 overflow-hidden">
+            <div class="${barColor} h-4 rounded-full transition-all" style="width:${pct}%"></div>
+          </div>
+          <span class="w-20 text-right font-bold ${pct < 50 ? 'text-rose-600' : 'text-slate-700'}">${pct}% (${correctCnt}/${rows.length})</span>
+        </div>`;
+    }
+  });
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function exportGradebookCSV() {
+  const filterId = document.getElementById('gb-filter-template').value;
+  const rows = filterId === 'all' ? state.gradebook : state.gradebook.filter(r => r.templateId === filterId);
+  if (!rows.length) { showToast('No records to export.', 'warn'); return; }
+
+  // Gather section columns and max question numbers across exported rows
+  const secIds = [];
+  const secLabels = {};
+  const allQs = new Set();
+  rows.forEach(r => {
+    if (r.sectionScores) {
+      Object.entries(r.sectionScores).forEach(([sid, val]) => {
+        if (!secIds.includes(sid)) {
+          secIds.push(sid);
+          secLabels[sid] = (val && typeof val === 'object' && val.shortName) ? val.shortName : sid;
+        }
+      });
+    }
+    Object.keys(r.answers).forEach(q => allQs.add(Number(q)));
+  });
+  const sortedQs = Array.from(allQs).sort((a, b) => a - b);
+
+  const headers = [
+    'Student ID', 'Student Name', 'Group', 'Template',
+    ...secIds.map(sid => secLabels[sid]),
+    'Sec E Practical', 'Total', 'Max', 'Percentage', 'Over-Answered Flags',
+    ...sortedQs.map(q => `Q${q}`)
+  ];
+  const lines = [headers.join(',')];
+
+  rows.forEach(r => {
+    const secCols = secIds.map(sid => {
+      const v = r.sectionScores ? r.sectionScores[sid] : '';
+      if (v && typeof v === 'object') return Number(v.score).toFixed(2);
+      return v !== undefined && v !== '' ? Number(v).toFixed(2) : '';
+    });
+    const flagsStr = Array.isArray(r.overAnswerFlags) && r.overAnswerFlags.length
+      ? r.overAnswerFlags.join(' | ')
+      : 'None';
+    const base = [
+      csvEsc(r.studentId), csvEsc(r.studentName), csvEsc(r.group), csvEsc(r.templateName),
+      ...secCols,
+      Number(r.manualScore || 0).toFixed(2),
+      Number(r.total).toFixed(2),
+      Number(r.maxTotal).toFixed(2),
+      `${r.percentage}%`,
+      csvEsc(flagsStr)
+    ];
+    const qVals = sortedQs.map(q => csvEsc((r.answers[q] || []).join('')));
+    lines.push([...base, ...qVals].join(','));
+  });
+
+  downloadFile('\uFEFF' + lines.join('\n'), 'markscan_gradebook_export.csv', 'text/csv;charset=utf-8;');
+  showToast('Excel / CSV gradebook downloaded!', 'success');
+}
+
+function exportMoodleOfflineCSV() {
+  const filterId = document.getElementById('gb-filter-template').value;
+  const rows = filterId === 'all' ? state.gradebook : state.gradebook.filter(r => r.templateId === filterId);
+  if (!rows.length) { showToast('No records to export.', 'warn'); return; }
+
+  const refTpl = state.templates.find(t => t.id === rows[0].templateId) || getActiveTemplate();
+  const qList = [];
+  refTpl.sections.forEach(sec => {
+    for (let i = 0; i < sec.count; i++) qList.push({ q: sec.startQ + i, options: sec.options });
+  });
+
+  // Moodle Offline Quiz format: Username/ID, Group, Grade, and binary response bitstrings (e.g., 0100)
+  const idHeader = refTpl.idFormula ? `Username (${refTpl.idFormula})` : 'Username';
+  const headers = [idHeader, 'Name', 'Group', 'Grade', ...qList.map(x => `Q${x.q}_Bitstring`)];
+  const lines = [headers.join(',')];
+
+  rows.forEach(r => {
+    const bitstrings = qList.map(x => {
+      const marked = r.answers[x.q] || [];
+      return x.options.map(opt => (marked.includes(opt) ? '1' : '0')).join('');
+    });
+    lines.push([csvEsc(r.studentId), csvEsc(r.studentName), csvEsc(r.group), r.total, ...bitstrings].join(','));
+  });
+
+  downloadFile('\uFEFF' + lines.join('\n'), 'moodle_offlinequiz_export.csv', 'text/csv;charset=utf-8;');
+  showToast('Moodle Offline Quiz CSV downloaded!', 'success');
+}
+
+function csvEsc(val) {
+  const s = String(val ?? '');
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function downloadFile(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/* ============================================================================
+   15. BOOTSTRAP APP EVENTS
+   ============================================================================ */
+window.addEventListener('DOMContentLoaded', () => {
+  loadFromStorage();
+  populateTemplateSelectors();
+  setupCanvasInteractions();
+
+  // Main navigation listeners
+  document.querySelectorAll('[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchMainTab(btn.dataset.tab));
+  });
+
+  // Template selector change
+  document.getElementById('scan-template-select').addEventListener('change', (e) => {
+    state.activeTemplateId = e.target.value;
+    updateActiveTemplateMeta();
+  });
+
+  // Drag & drop + file picker + native mobile/tablet camera capture
+  const dz = document.getElementById('drop-zone');
+  const fileIn = document.getElementById('file-upload-input');
+  const nativeCamIn = document.getElementById('native-camera-input');
+  fileIn.addEventListener('change', (e) => { handleUploadedFiles(e.target.files); e.target.value = ''; });
+  nativeCamIn.addEventListener('change', (e) => { handleUploadedFiles(e.target.files); e.target.value = ''; });
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-tealx-600', 'bg-tealx-50/40'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('border-tealx-600', 'bg-tealx-50/40'));
+  dz.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dz.classList.remove('border-tealx-600', 'bg-tealx-50/40');
+    handleUploadedFiles(e.dataTransfer.files);
+  });
+});
+</script>
+</body>
+</html>
