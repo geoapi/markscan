@@ -290,6 +290,9 @@
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <button onclick="autoSnapGridToSheet()" class="px-3 py-1.5 rounded-xl bg-tealx-600 text-white hover:bg-tealx-700 text-xs font-semibold shadow-sm transition">
+                Auto-Align Grid
+              </button>
               <button id="btn-toggle-show-grid" onclick="toggleShowGridOverlay()" class="px-3 py-1.5 rounded-xl border border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100 text-xs font-semibold transition">
                 Grid Circles: ON
               </button>
@@ -313,6 +316,9 @@
               <button onclick="nudgeSelectedBox(0, 0.004)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-bold" title="Move Down">&darr;</button>
               <button onclick="nudgeSelectedBox(-0.004, 0)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-bold" title="Move Left">&larr;</button>
               <button onclick="nudgeSelectedBox(0.004, 0)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-bold" title="Move Right">&rarr;</button>
+              <span class="mx-1 text-amber-400">|</span>
+              <button onclick="adjustSelectedHeight(-0.004)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-semibold">Height &minus;</button>
+              <button onclick="adjustSelectedHeight(0.004)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-semibold">Height +</button>
               <span class="mx-1 text-amber-400">|</span>
               <button onclick="adjustSelectedSpacing(-0.002)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-semibold">Bubbles &minus;</button>
               <button onclick="adjustSelectedSpacing(0.002)" class="px-2 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 font-semibold">Bubbles +</button>
@@ -726,37 +732,38 @@ if (window.pdfjsLib) {
    2. DEFAULT PRE-LOADED TEMPLATES (GROUP A, GROUP B, MOODLE OFFLINE QUIZ)
    ============================================================================ */
 const STORAGE_KEYS = {
-  TEMPLATES: 'markscan_omr_templates_v3',
+  TEMPLATES: 'markscan_omr_templates_v4',
+  LEGACY_TEMPLATES_V3: 'markscan_omr_templates_v3',
   LEGACY_TEMPLATES_V2: 'markscan_omr_templates_v2',
   GRADEBOOK: 'markscan_omr_gradebook_v1'
 };
 
 function getDefaultTemplates() {
-  // Exact A4 (210mm x 297mm) bubble-row geometry matching linux_exam_bubble_sheets.html
+  // Exact printed A4 (210mm x 297mm) bubble-row geometry calibrated from linux_exam_bubble_sheets.html
   const linuxSections = () => [
     {
       id: 'secA', name: 'Section A: MCQs (Q1–Q18)', startQ: 1, count: 18, maxAttempted: 15, cols: 3,
       options: ['A', 'B', 'C', 'D'], points: 0.25, penalty: 0, markType: 'bubble',
       labelRatio: 0.185, bubbleStep: 0.0348,
-      box: { x: 0.076, y: 0.241, w: 0.848, h: 0.172 }
+      box: { x: 0.076, y: 0.239, w: 0.848, h: 0.162 }
     },
     {
       id: 'secB', name: 'Section B: True/False (Q19–Q26)', startQ: 19, count: 8, maxAttempted: 7, cols: 2,
       options: ['T', 'F'], points: 0.25, penalty: 0, markType: 'bubble',
       labelRatio: 0.157, bubbleStep: 0.0490,
-      box: { x: 0.076, y: 0.482, w: 0.848, h: 0.114 }
+      box: { x: 0.076, y: 0.455, w: 0.848, h: 0.108 }
     },
     {
       id: 'secC', name: 'Section C: Matching (Q27–Q31)', startQ: 27, count: 5, maxAttempted: 5, cols: 2,
       options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], points: 0.25, penalty: 0, markType: 'bubble',
       labelRatio: 0.135, bubbleStep: 0.0348,
-      box: { x: 0.076, y: 0.666, w: 0.848, h: 0.086 }
+      box: { x: 0.076, y: 0.615, w: 0.848, h: 0.081 }
     },
     {
       id: 'secD', name: 'Section D: Debugging (Q32–Q36)', startQ: 32, count: 5, maxAttempted: 4, cols: 2,
       options: ['A', 'B', 'C', 'D'], points: 0.50, penalty: 0, markType: 'bubble',
       labelRatio: 0.157, bubbleStep: 0.0348,
-      box: { x: 0.076, y: 0.821, w: 0.848, h: 0.086 }
+      box: { x: 0.076, y: 0.749, w: 0.848, h: 0.081 }
     }
   ];
 
@@ -886,9 +893,10 @@ function loadFromStorage() {
     if (savedT) {
       state.templates = JSON.parse(savedT);
     } else {
-      // Upgrade smoothly from v2: load fresh printed-sheet geometry for defaults, keep custom user templates
+      // Upgrade smoothly from v3/v2: load fresh calibrated printed-sheet geometry for defaults, keep custom user templates
       const defaults = getDefaultTemplates();
-      const legacyRaw = localStorage.getItem(STORAGE_KEYS.LEGACY_TEMPLATES_V2);
+      const legacyRaw = localStorage.getItem(STORAGE_KEYS.LEGACY_TEMPLATES_V3)
+        || localStorage.getItem(STORAGE_KEYS.LEGACY_TEMPLATES_V2);
       if (legacyRaw) {
         try {
           const legacy = JSON.parse(legacyRaw);
@@ -1840,69 +1848,6 @@ function drawCornerCanvas() {
   }
 }
 
-function drawCornerCanvas() {
-  const canvas = document.getElementById('corner-canvas');
-  const img = state.sourceImage;
-  if (!img) return;
-  const maxW = 760;
-  const scale = Math.min(1, maxW / img.width);
-  canvas.width = Math.round(img.width * scale);
-  canvas.height = Math.round(img.height * scale);
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-  const pts = state.corners.map(c => ({ x: c.x * canvas.width, y: c.y * canvas.height }));
-
-  // Shaded outer mask
-  ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // Re-draw clean image inside quad
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.closePath();
-  ctx.clip();
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  ctx.restore();
-
-  // Quad outline
-  ctx.strokeStyle = '#10b981';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.closePath();
-  ctx.stroke();
-
-  // 4 Corner Handles
-  const labels = ['TL', 'TR', 'BR', 'BL'];
-  pts.forEach((p, idx) => {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
-    ctx.fillStyle = state.draggingCorner === idx ? '#f59e0b' : '#0F766E';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px Inter, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(labels[idx], p.x, p.y);
-  });
-}
-
 // Projective 3x3 Homography Solver (Gaussian Elimination on 8x8 linear system)
 function computeHomography(srcPts, dstPts) {
   const A = [];
@@ -2433,6 +2378,130 @@ function adjustSelectedSpacing(delta) {
   const cur = typeof sec.bubbleStep === 'number' && sec.bubbleStep > 0 ? sec.bubbleStep : 0.035;
   sec.bubbleStep = Math.max(0.018, Math.min(0.12, Number((cur + delta).toFixed(4))));
   drawOMROverlayCanvas();
+}
+
+function adjustSelectedHeight(delta) {
+  const tpl = getActiveTemplate();
+  const sec = tpl.sections[state.selectedCalibIdx];
+  if (!sec) return;
+  sec.box.h = Math.max(0.04, Math.min(0.98 - sec.box.y, Number((sec.box.h + delta).toFixed(4))));
+  drawOMROverlayCanvas();
+}
+
+// Smart local vision alignment: snaps each section's (x, y, h) to the printed bubble rings on the rectified sheet
+function autoSnapGridToSheet() {
+  const tpl = getActiveTemplate();
+  const rCtx = state.rectifiedCanvas.getContext('2d');
+  const imgData = rCtx.getImageData(0, 0, RECT_W, RECT_H).data;
+
+  const gray = new Uint8Array(RECT_W * RECT_H);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+    gray[i] = (0.299 * imgData[p] + 0.587 * imgData[p + 1] + 0.114 * imgData[p + 2]) | 0;
+  }
+
+  const sampleGray = (x, y) => {
+    const ix = Math.round(x), iy = Math.round(y);
+    if (ix < 0 || ix >= RECT_W || iy < 0 || iy >= RECT_H) return 245;
+    return gray[iy * RECT_W + ix];
+  };
+
+  // Precompute 12 unit-circle directions for bubble ring contrast matching
+  const ringDirs = [];
+  for (let k = 0; k < 12; k++) {
+    const a = (k * Math.PI * 2) / 12;
+    ringDirs.push({ c: Math.cos(a), s: Math.sin(a) });
+  }
+
+  const scoreSectionCandidate = (sec, candBox) => {
+    const tmpSec = { ...sec, box: candBox };
+    const qObjs = computeSectionBubbleCenters(tmpSec, RECT_W, RECT_H);
+    let totalScore = 0, count = 0;
+
+    for (let qi = 0; qi < qObjs.length; qi++) {
+      const bubbles = qObjs[qi].bubbles;
+      for (let bi = 0; bi < bubbles.length; bi++) {
+        const b = bubbles[bi];
+        const rRing = Math.max(7.5, b.r * 1.08);
+        const rOut = Math.min(b.r * 1.32, 13.5);
+
+        let ringSum = 0;
+        for (let k = 0; k < 12; k++) {
+          ringSum += sampleGray(b.cx + ringDirs[k].c * rRing, b.cy + ringDirs[k].s * rRing);
+        }
+        const ringMean = ringSum / 12;
+
+        // 4 diagonal corners just outside the printed bubble circle sit in clean white paper
+        const cornerMean = (
+          sampleGray(b.cx - rOut, b.cy - rOut) +
+          sampleGray(b.cx + rOut, b.cy - rOut) +
+          sampleGray(b.cx - rOut, b.cy + rOut) +
+          sampleGray(b.cx + rOut, b.cy + rOut)
+        ) * 0.25;
+
+        // Strong positive contrast when aligned on either an empty printed circle OR a filled bubble
+        totalScore += (cornerMean - ringMean);
+        count++;
+      }
+    }
+    return count ? totalScore / count : 0;
+  };
+
+  let snappedCount = 0;
+  tpl.sections.forEach(sec => {
+    const orig = { ...sec.box };
+    const baseScore = scoreSectionCandidate(sec, orig);
+    let bestBox = { ...orig };
+    let bestScore = baseScore;
+
+    // Coarse-to-fine search over vertical offset (dy), horizontal offset (dx), and height scale
+    for (let dy = -0.042; dy <= 0.042; dy += 0.004) {
+      for (let dx = -0.016; dx <= 0.016; dx += 0.004) {
+        const cand = {
+          x: Math.max(0.01, Math.min(0.98 - orig.w, orig.x + dx)),
+          y: Math.max(0.01, Math.min(0.98 - orig.h, orig.y + dy)),
+          w: orig.w,
+          h: orig.h
+        };
+        const sc = scoreSectionCandidate(sec, cand);
+        if (sc > bestScore) { bestScore = sc; bestBox = cand; }
+      }
+    }
+
+    // Fine refinement around best coarse match (including vertical stretch for printer scaling)
+    const coarse = { ...bestBox };
+    for (let hs = 0.93; hs <= 1.07; hs += 0.035) {
+      const nh = Math.max(0.04, Math.min(0.95, orig.h * hs));
+      for (let dy = -0.006; dy <= 0.006; dy += 0.002) {
+        for (let dx = -0.005; dx <= 0.005; dx += 0.002) {
+          const cand = {
+            x: Math.max(0.01, Math.min(0.98 - coarse.w, coarse.x + dx)),
+            y: Math.max(0.01, Math.min(0.98 - nh, coarse.y + dy)),
+            w: coarse.w,
+            h: nh
+          };
+          const sc = scoreSectionCandidate(sec, cand);
+          if (sc > bestScore) { bestScore = sc; bestBox = cand; }
+        }
+      }
+    }
+
+    if (bestScore > baseScore + 2.5 && bestScore > 10) {
+      sec.box = {
+        x: Number(bestBox.x.toFixed(4)),
+        y: Number(bestBox.y.toFixed(4)),
+        w: Number(bestBox.w.toFixed(4)),
+        h: Number(bestBox.h.toFixed(4))
+      };
+      snappedCount++;
+    }
+  });
+
+  runOMRAnalysis();
+  if (snappedCount > 0) {
+    showToast(`Auto-aligned ${snappedCount} section(s) to the printed bubbles! Click Edit → Save Calibration to keep.`, 'success');
+  } else {
+    showToast('Grid is already closely aligned to the printed bubbles.', 'info');
+  }
 }
 
 function resetActiveTemplateBoxes() {
